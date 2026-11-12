@@ -128,5 +128,86 @@
   "denied": {
     "title": "Không có quyền truy cập",
     "message": "Không xác định được tài khoản của bạn. Hãy đăng nhập bằng tài khoản domain của công ty rồi thử lại."
+  },
+  "shinsei": {
+    "title": "Tạo đề nghị",
+    "subtitle": "Điền nội dung rồi gửi. Đề nghị sẽ lần lượt đến các Approver và Decider theo luồng phê duyệt bên dưới.",
+    "section": "Nội dung đề nghị",
+    "required": "Bắt buộc nhập",
+    "submit": "Gửi đề nghị",
+    "saveDraft": "Lưu nháp",
+    "draftSaved": "Đã lưu nháp lúc {time}.",
+    "draftOpened": "Đã mở bản nháp lưu lúc {time}.",
+    "draftDrop": "Xóa nháp",
+    "draftDropped": "Đã xóa bản nháp.",
+    "toastSent": "Đã gửi đề nghị {code} tới {name}.",
+    "fields": {
+      "subject": "Tiêu đề",
+      "subjectPlaceholder": "Ví dụ: Xin cấp thẻ gửi xe",
+      "detail": "Nội dung đề nghị",
+      "files": "Tệp đính kèm",
+      "filesHelp": "Tệp được tải lên máy chủ, hệ thống chỉ lưu đường dẫn để người duyệt mở tệp.",
+      "priority": "Mức độ ưu tiên"
+    },
+    "route": {
+      "title": "Luồng phê duyệt",
+      "reset": "Dùng luồng gợi ý",
+      "add": "Thêm Approver",
+      "initiator": "Initiator",
+      "approver": "Approver",
+      "decider": "Decider",
+      "you": "Bạn",
+      "up": "Chuyển bước {n} lên",
+      "down": "Chuyển bước {n} xuống",
+      "remove": "Xóa bước {n}",
+      "dup": "Mỗi người chỉ nên có mặt một lần trong luồng. Hãy đổi hoặc xóa bước bị trùng."
+    },
+    "submitInvalid": "Thông tin đề nghị không hợp lệ. Hãy kiểm tra lại tiêu đề, nội dung và luồng phê duyệt.",
+    "submitFailed": "Không gửi được đề nghị. Hãy thử lại sau.",
+    "cancel": "Hủy"
+  },
+  "nav": {
+    "label": "Menu chính",
+    "create": "Đề nghị của tôi",
+    "inbox": "Việc cần xử lý",
+    "collapse": "Thu gọn menu",
+    "expand": "Mở rộng menu",
+    "open": "Mở menu",
+    "mine": "Đề nghị của tôi"
+  },
+  "mine": {
+    "title": "Đề nghị của tôi",
+    "subtitle": "Các đề nghị bạn đã gửi. Bấm \"Tạo đề nghị\" để gửi đề nghị mới; bấm vào một dòng để xem lại nội dung đã gửi.",
+    "colCode": "Số đề nghị",
+    "colSubject": "Tiêu đề",
+    "colPriority": "Ưu tiên",
+    "colRoute": "Trạng thái",
+    "colSubmitted": "Ngày gửi",
+    "colActions": "Thao tác",
+    "view": "Xem",
+    "none": "Bạn chưa gửi đề nghị nào.",
+    "noneHint": "Đề nghị bạn gửi từ trang Tạo đề nghị sẽ hiện ở đây.",
+    "create": "Tạo đề nghị",
+    "dialogTitle": "Đề nghị {code}",
+    "sentAt": "Gửi lúc",
+    "detail": "Nội dung đề nghị",
+    "files": "Tệp đính kèm",
+    "noFiles": "Không có tệp đính kèm",
+    "route": "Luồng phê duyệt",
+    "you": "Bạn (người gửi)",
+    "approver": "Approver",
+    "decider": "Decider",
+    "steps": "{n} bước duyệt",
+    "state": {
+      "PENDING": "Đang chờ {name}",
+      "DONE": "Đã duyệt",
+      "RETURNED": "Bị trả lại"
+    },
+    "step": {
+      "WAITING": "Chưa tới lượt",
+      "PENDING": "Đang chờ xử lý",
+      "DONE": "Đã xử lý",
+      "RETURNED": "Đã trả lại"
+    }
   }
 }

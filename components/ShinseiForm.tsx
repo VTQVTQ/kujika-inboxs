@@ -1,0 +1,174 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
+import { useToast } from "@/components/Toast";
+import { DEFAULT_ROUTE, PEOPLE } from "@/app/(app)/shinsei/types";
+import { submitShinseiAction } from "@/lib/actions";
+
+const PRIORITIES = ["MEDIUM", "LOW", "HIGH"] as const;
+type Priority = (typeof PRIORITIES)[number];
+const DRAFT_KEY = "shinsei-draft-v1";
+const STAR = "*";
+
+type Draft = { subject: string; detail: string; priority: Priority; route: string[]; custom: boolean; savedAt?: string };
+
+/** Prototype: nhập tiêu đề + nội dung, chỉnh luồng duyệt (Approver… → Decider), lưu nháp hoặc gửi (chưa ghi DB) */
+export default function ShinseiForm({ onClose }: { onClose: () => void }) {
+  const t = useTranslations("shinsei");
+  const tp = useTranslations("priority");
+  const toast = useToast();
+  const router = useRouter();
+
+  const [subject, setSubject] = useState("");
+  const [detail, setDetail] = useState("");
+  const [priority, setPriority] = useState<Priority>("MEDIUM");
+  const [files, setFiles] = useState<string[]>([]);
+  const [route, setRoute] = useState<string[]>(DEFAULT_ROUTE);
+  const [custom, setCustom] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [draftNote, setDraftNote] = useState("");
+  const [pending, start] = useTransition();
+
+  // Mở lại bản nháp đã lưu (nếu có)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Draft;
+      setSubject(d.subject ?? "");
+      setDetail(d.detail ?? "");
+      setPriority(d.priority ?? "MEDIUM");
+      if (d.custom && Array.isArray(d.route) && d.route.length) { setRoute(d.route); setCustom(true); }
+      setDraftNote(t("draftOpened", { time: d.savedAt ?? "" }));
+    } catch { /* nháp hỏng: bỏ qua */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const last = route.length - 1;
+  const dup = new Set(route.filter((x, i) => route.indexOf(x) !== i));
+  const errors = { subject: !subject.trim(), detail: !detail.trim() };
+  const changeRoute = (next: string[]) => { setRoute(next); setCustom(true); };
+  const move = (i: number, d: -1 | 1) => { const a = [...route]; [a[i], a[i + d]] = [a[i + d], a[i]]; changeRoute(a); };
+  const addApprover = () => {
+    const p = PEOPLE.find((x) => !route.includes(x.id)) ?? PEOPLE[0];
+    const a = [...route];
+    a.splice(Math.max(0, a.length - 1), 0, p.id); // thêm Approver ngay trước Decider
+    changeRoute(a);
+  };
+
+  const saveDraft = () => {
+    const d = new Date();
+    const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ subject, detail, priority, route, custom, savedAt: time } satisfies Draft)); } catch { /* đầy bộ nhớ */ }
+    setDraftNote(t("draftSaved", { time }));
+  };
+  const dropDraft = () => {
+    try { localStorage.removeItem(DRAFT_KEY); } catch { /* bỏ qua */ }
+    setSubject(""); setDetail(""); setPriority("MEDIUM"); setRoute(DEFAULT_ROUTE); setCustom(false); setSubmitted(false);
+    setDraftNote(t("draftDropped"));
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    if (errors.subject || errors.detail) return;
+    if (dup.size) { toast({ kind: "warn", text: t("route.dup") }); return; }
+    start(async () => {
+      const res = await submitShinseiAction({ subject, detail, priority, files, route });
+      if (!res.ok) { toast({ kind: "error", text: res.error }); return; }
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* bỏ qua */ }
+      toast({ kind: "ok", text: t("toastSent", { code: res.code, name: res.firstName }) });
+      onClose();
+      router.refresh(); // danh sách đề nghị của tôi cập nhật
+    });
+  };
+
+  return (
+    <form className="shinsei" onSubmit={submit} noValidate>
+      <div className="shinsei-layout">
+      <section className="shinsei-sec">
+        <h2 className="sec-title">{t("section")}</h2>
+        <div className="form-grid">
+          <div className="field span">
+            <label htmlFor="f-subject" className="field-label">{t("fields.subject")}<span className="req" aria-hidden="true"> {STAR}</span></label>
+            <input id="f-subject" className="input" value={subject} maxLength={120} placeholder={t("fields.subjectPlaceholder")}
+              aria-invalid={(submitted && errors.subject) || undefined} onChange={(e) => setSubject(e.target.value)} />
+            {submitted && errors.subject && <span className="form-error small">{t("required")}</span>}
+          </div>
+          <div className="field span">
+            <label htmlFor="f-detail" className="field-label">{t("fields.detail")}<span className="req" aria-hidden="true"> {STAR}</span></label>
+            <textarea id="f-detail" className="textarea" rows={4} value={detail}
+              aria-invalid={(submitted && errors.detail) || undefined} onChange={(e) => setDetail(e.target.value)} />
+            {submitted && errors.detail && <span className="form-error small">{t("required")}</span>}
+          </div>
+          <div className="field span">
+            <label htmlFor="f-files" className="field-label">{t("fields.files")}</label>
+            <input id="f-files" type="file" multiple onChange={(e) => setFiles([...(e.target.files ?? [])].map((f) => f.name))} />
+            <span className="muted small">{t("fields.filesHelp")}</span>
+            {files.length > 0 && <span className="muted small">{files.join(", ")}</span>}
+          </div>
+          <div className="field">
+            <label htmlFor="f-priority" className="field-label">{t("fields.priority")}</label>
+            <select id="f-priority" className="input" value={priority} onChange={(e) => setPriority(e.target.value as Priority)}>
+              {PRIORITIES.map((p) => <option key={p} value={p}>{tp(p)}</option>)}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <aside className="shinsei-sec shinsei-route">
+        <div className="rt-field">
+          <div className="rt-head">
+            <span className="field-label" id="rt-lbl">{t("route.title")}</span>
+            {custom && <button type="button" className="btn btn-sm" onClick={() => { setRoute(DEFAULT_ROUTE); setCustom(false); }}>{t("route.reset")}</button>}
+          </div>
+          <div className="rt-box" role="group" aria-labelledby="rt-lbl">
+            <ol className="rt-list">
+              <li className="rt-step is-done">
+                <span className="rt-role">{t("route.initiator")}</span>
+                <b>{t("route.you")}</b>
+              </li>
+              {route.map((id, i) => {
+                const dec = i === last;
+                const role = dec ? t("route.decider") : t("route.approver");
+                return (
+                  <li key={i} className={`rt-step${dec ? " is-dec" : ""}${dup.has(id) ? " is-dup" : ""}`}>
+                    <div className="rt-line">
+                      <span className="rt-role">{role}</span>
+                      {!dec && (
+                        <span className="rt-tools">
+                          <button type="button" aria-label={t("route.up", { n: i + 1 })} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                          <button type="button" aria-label={t("route.down", { n: i + 1 })} disabled={i >= last - 1} onClick={() => move(i, 1)}>↓</button>
+                          <button type="button" aria-label={t("route.remove", { n: i + 1 })} onClick={() => changeRoute(route.filter((_, j) => j !== i))}>×</button>
+                        </span>
+                      )}
+                    </div>
+                    <select className="input" aria-label={`${role} ${i + 1}`} value={id}
+                      onChange={(e) => changeRoute(route.map((x, j) => (j === i ? e.target.value : x)))}>
+                      {PEOPLE.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
+                  </li>
+                );
+              })}
+            </ol>
+            <button type="button" className="btn btn-sm" onClick={addApprover}>{t("route.add")}</button>
+            {dup.size > 0 && <p className="form-error small" role="alert">{t("route.dup")}</p>}
+          </div>
+        </div>
+      </aside>
+      </div>
+
+      <div className="btn-row shinsei-actions">
+        <span className="muted small draft-note" aria-live="polite">
+          {draftNote}
+          {draftNote && <> <button type="button" className="link-btn" onClick={dropDraft}>{t("draftDrop")}</button></>}
+        </span>
+        <button type="button" className="btn" onClick={onClose}>{t("cancel")}</button>
+        <button type="button" className="btn" onClick={saveDraft}>{t("saveDraft")}</button>
+        <button type="submit" className="btn btn-primary" disabled={pending}>{t("submit")}</button>
+      </div>
+    </form>
+  );
+}

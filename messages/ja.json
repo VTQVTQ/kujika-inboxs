@@ -128,5 +128,86 @@
   "denied": {
     "title": "アクセス権限がありません",
     "message": "アカウントを確認できませんでした。会社のドメインアカウントでサインインしてから、もう一度お試しください。"
+  },
+  "shinsei": {
+    "title": "新規申請",
+    "subtitle": "内容を入力して送信してください。下の承認ルートに沿って確認者、承認者の順に届きます。",
+    "section": "申請内容",
+    "required": "必須項目です",
+    "submit": "申請する",
+    "saveDraft": "下書き保存",
+    "draftSaved": "{time} に下書きを保存しました。",
+    "draftOpened": "{time} に保存した下書きを開きました。",
+    "draftDrop": "下書きを削除",
+    "draftDropped": "下書きを削除しました。",
+    "toastSent": "申請 {code} を {name} さんへ送信しました。",
+    "fields": {
+      "subject": "件名",
+      "subjectPlaceholder": "例: 駐輪場カードの発行",
+      "detail": "申請内容",
+      "files": "添付ファイル",
+      "filesHelp": "ファイルはサーバーにアップロードされ、システムにはパスのみ保存されます。承認者はそのパスからファイルを開きます。",
+      "priority": "優先度"
+    },
+    "route": {
+      "title": "承認ルート",
+      "reset": "推奨ルートに戻す",
+      "add": "確認者を追加",
+      "initiator": "申請者",
+      "approver": "確認者",
+      "decider": "承認者",
+      "you": "あなた",
+      "up": "ステップ{n}を上へ",
+      "down": "ステップ{n}を下へ",
+      "remove": "ステップ{n}を削除",
+      "dup": "同じ人をルートに重複して入れることはできません。重複したステップを変更するか削除してください。"
+    },
+    "submitInvalid": "申請内容が正しくありません。件名・内容・承認ルートを確認してください。",
+    "submitFailed": "申請を送信できませんでした。しばらくしてからもう一度お試しください。",
+    "cancel": "キャンセル"
+  },
+  "nav": {
+    "label": "メインメニュー",
+    "create": "自分の申請",
+    "inbox": "対応待ち",
+    "collapse": "メニューを閉じる",
+    "expand": "メニューを開く",
+    "open": "メニューを開く",
+    "mine": "自分の申請"
+  },
+  "mine": {
+    "title": "自分の申請",
+    "subtitle": "送信した申請の一覧です。「新規申請」から新しい申請を送信でき、行をクリックすると送信内容を確認できます。",
+    "colCode": "申請番号",
+    "colSubject": "件名",
+    "colPriority": "優先度",
+    "colRoute": "ステータス",
+    "colSubmitted": "申請日",
+    "colActions": "操作",
+    "view": "表示",
+    "none": "送信した申請はまだありません。",
+    "noneHint": "「新規申請」から送信した申請がここに表示されます。",
+    "create": "新規申請",
+    "dialogTitle": "申請 {code}",
+    "sentAt": "送信日時",
+    "detail": "申請内容",
+    "files": "添付ファイル",
+    "noFiles": "添付ファイルなし",
+    "route": "承認ルート",
+    "you": "あなた（申請者）",
+    "approver": "確認者",
+    "decider": "承認者",
+    "steps": "{n}ステップ",
+    "state": {
+      "PENDING": "{name} さんの対応待ち",
+      "DONE": "承認済み",
+      "RETURNED": "差戻し"
+    },
+    "step": {
+      "WAITING": "順番待ち",
+      "PENDING": "対応待ち",
+      "DONE": "対応済み",
+      "RETURNED": "差戻し済み"
+    }
   }
 }

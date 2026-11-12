@@ -9,6 +9,9 @@ import { callSourceAct } from "@/lib/act";
 import { recordAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { getAuthProvider, USER_COOKIE } from "@/lib/auth-identity";
+import type { StepRole } from "@/db/schema";
+import { PEOPLE } from "@/app/(app)/shinsei/types";
+import { actOnPortalRequest, createPortalRequest, PORTAL_SYSTEM } from "@/lib/portal";
 import { findActionableItem, getInboxDetail, type InboxDetail } from "@/lib/store";
 
 /** Tài khoản AD: chữ, số, ".", "_", "-" */
@@ -57,7 +60,13 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
   }
 
   const { item, system } = found;
-  const outcome = await callSourceAct(system, { sourceId: item.sourceId, stepNo: item.stepNo, action: input.data.action, comment: input.data.comment, account: user.account });
+  // Đề nghị tạo ngay trong ứng dụng này: xử lý nội bộ, không gọi API hệ thống ngoài
+  const outcome: Awaited<ReturnType<typeof callSourceAct>> =
+    system.key === PORTAL_SYSTEM
+      ? await actOnPortalRequest(user.account, item.sourceId, item.stepNo, input.data.action, input.data.comment).then((r) =>
+          r.ok ? { ok: true as const, message: "", approved: r.approved } : { ok: false as const, status: 409, message: "" },
+        )
+      : await callSourceAct(system, { sourceId: item.sourceId, stepNo: item.stepNo, action: input.data.action, comment: input.data.comment, account: user.account });
   await recordAudit({
     ...audit,
     result: outcome.ok ? "OK" : outcome.status === 401 || outcome.status === 403 ? "DENIED" : "ERROR",
@@ -69,6 +78,7 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
   });
   // Hệ thống nguồn đã đẩy trạng thái mới sang hộp việc (hoặc việc đã đổi): làm mới danh sách
   revalidatePath("/viec-can-xu-ly");
+  revalidatePath("/tao-de-nghi");
   if (outcome.ok) return { ok: true, message: outcome.message || t("done"), approved: outcome.approved };
   if (outcome.status === 0) return { ok: false, error: t("unreachable") };
   return { ok: false, error: outcome.message || t("failed") };
@@ -79,4 +89,38 @@ export async function getDetailAction(id: number): Promise<InboxDetail> {
   if (!Number.isInteger(id) || id <= 0) return { route: [], lines: [] };
   const user = await getCurrentUser();
   return getInboxDetail(user.account, id);
+}
+
+const submitSchema = z.object({
+  subject: z.string().trim().min(1).max(120),
+  detail: z.string().trim().min(1).max(4000),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  files: z.array(z.string().max(255)).max(20),
+  route: z.array(z.string()).min(1).max(10),
+});
+
+export type SubmitShinseiResult = { ok: true; code: string; firstName: string } | { ok: false; error: string };
+
+/** Gửi đề nghị từ trang Tạo đề nghị: lưu lại để người gửi xem lại ở "Đề nghị của tôi" (người gửi lấy ở server) */
+export async function submitShinseiAction(input: z.input<typeof submitSchema>): Promise<SubmitShinseiResult> {
+  const t = await getTranslations("shinsei");
+  const parsed = submitSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: t("submitInvalid") };
+  const v = parsed.data;
+  // Tuyến phải gồm toàn người có trong danh sách và không trùng
+  const people = v.route.map((id) => PEOPLE.find((p) => p.id === id));
+  if (people.some((p) => !p) || new Set(v.route).size !== v.route.length) return { ok: false, error: t("submitInvalid") };
+  const route = (people as NonNullable<(typeof people)[number]>[]).map((p, i, a) => ({ account: p.id, name: p.name, role: (i === a.length - 1 ? "DECIDE" : "CONFIRM") as StepRole }));
+
+  const user = await getCurrentUser();
+  const me = PEOPLE.find((p) => p.id === user.account);
+  try {
+    const row = await createPortalRequest({ requesterAccount: user.account, requesterName: me?.name ?? user.display, subject: v.subject, detail: v.detail, priority: v.priority, files: v.files, route });
+    revalidatePath("/tao-de-nghi");
+    revalidatePath("/viec-can-xu-ly");
+    return { ok: true, code: row.code, firstName: route[0].name };
+  } catch (e) {
+    console.error("submitShinseiAction", e);
+    return { ok: false, error: t("submitFailed") };
+  }
 }

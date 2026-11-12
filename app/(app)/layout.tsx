@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from "next-intl/server";
+import AppSidebar from "@/components/AppSidebar";
 import DevUserSwitcher from "@/components/DevUserSwitcher";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { ToastProvider } from "@/components/Toast";
@@ -9,17 +10,24 @@ import { getAuthProvider } from "@/lib/auth-identity";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [user, t, locale] = await Promise.all([getCurrentUser(), getTranslations("meta"), getLocale()]);
+  const [user, t, tc, locale] = await Promise.all([getCurrentUser(), getTranslations("meta"), getTranslations("common"), getLocale()]);
   return (
     <div className="shell">
-      <header className="topbar">
-        <span className="brand">{t("appTitle")}</span>
-        <div className="topbar-end">
-          {getAuthProvider() === "dev" && <DevUserSwitcher account={user.account} />}
-          {isLocale(locale) && <LocaleSwitcher locale={locale} />}
-          <span className="user-chip">{user.display}</span>
-        </div>
-      </header>
+      <AppSidebar
+        title={t("appTitle")}
+        footer={
+          <>
+            <span className="user-chip">{user.display}</span>
+            {isLocale(locale) && (
+              <div className="side-sec">
+                <span className="small muted">{tc("language")}</span>
+                <LocaleSwitcher locale={locale} />
+              </div>
+            )}
+            {getAuthProvider() === "dev" && <DevUserSwitcher account={user.account} />}
+          </>
+        }
+      />
       <ToastProvider>
         <main className="content">{children}</main>
       </ToastProvider>
