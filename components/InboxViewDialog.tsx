@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { isLocale } from "@/i18n/config";
 import { getDetailAction } from "@/lib/actions";
 import { fmtDateTime, fmtNum, fmtStampDate } from "@/lib/format";
+import { FileList } from "@/components/MyRequestRows";
+import type { PortalFileView } from "@/lib/portal-state";
 import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
 
 /**
@@ -17,7 +19,7 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
   const locale = isLocale(localeRaw) ? localeRaw : "vi";
   const ref = useRef<HTMLDialogElement>(null);
 
-  const [detail, setDetail] = useState<InboxDetail | null>(null);
+  const [detail, setDetail] = useState<(InboxDetail & { files: PortalFileView[] }) | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -26,7 +28,7 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
 
   useEffect(() => {
     let alive = true;
-    getDetailAction(row.id).then((r) => alive && setDetail(r), () => alive && setDetail({ route: [], lines: [] }));
+    getDetailAction(row.id).then((r) => alive && setDetail(r), () => alive && setDetail({ route: [], lines: [], files: [] }));
     return () => {
       alive = false;
     };
@@ -94,6 +96,13 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
             )}
           </tbody>
         </table>
+
+        {detail && detail.files.length > 0 && (
+          <div className="paper-box">
+            <span className="paper-box-lbl">{t("mine.files")}</span>
+            <FileList files={detail.files} />
+          </div>
+        )}
 
         <table className="paper-stamps">
           <thead>

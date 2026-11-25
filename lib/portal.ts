@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { inboxSystems, portalRequests, type PortalRequestRow, type PortalRouteStep, type PortalStepStatus, type RequestPriority } from "@/db/schema";
+import { inboxSystems, portalRequests, type PortalFile, type PortalRequestRow, type PortalRouteStep, type PortalStepStatus, type RequestPriority } from "@/db/schema";
 import type { InboxItem } from "@/lib/contract";
 import { db } from "@/lib/db";
 import { requestState, stepStatus } from "@/lib/portal-state";
@@ -17,7 +17,7 @@ export type NewPortalRequest = {
   subject: string;
   detail: string;
   priority: RequestPriority;
-  files: string[];
+  files: PortalFile[];
   route: { account: string; name: string; role: PortalRouteStep["role"] }[];
 };
 

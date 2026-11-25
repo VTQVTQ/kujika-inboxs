@@ -121,6 +121,9 @@ export type ApprovalInboxRow = typeof approvalInbox.$inferSelect;
 
 /** Một bước trong tuyến duyệt của đề nghị tạo từ trang Tạo đề nghị: CONFIRM = Approver, DECIDE = Decider */
 export type PortalStepStatus = "WAITING" | "PENDING" | "DONE" | "RETURNED";
+/** Tệp đính kèm đã tải lên máy chủ: chỉ lưu tên + đường dẫn (tương đối so với thư mục lưu tệp). Bản ghi cũ chỉ có tên (chuỗi) */
+export type PortalFile = { name: string; path: string; size: number };
+
 export type PortalRouteStep = {
   account: string;
   name: string;
@@ -153,7 +156,7 @@ export const portalRequests = pgTable(
     /** Mức độ ưu tiên */
     priority: requestPriority("priority").notNull().default("MEDIUM"),
     /** Tên các tệp đính kèm (hiện chỉ lưu tên) */
-    files: jsonb("files").$type<string[]>().notNull().default([]),
+    files: jsonb("files").$type<(string | PortalFile)[]>().notNull().default([]),
     /** Tuyến duyệt đã chọn: Approver... rồi Decider ở cuối */
     route: jsonb("route").$type<PortalRouteStep[]>().notNull().default([]),
     /** Lúc gửi */

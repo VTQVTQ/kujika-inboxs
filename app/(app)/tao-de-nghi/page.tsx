@@ -1,50 +1,36 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import MyRequestRows from "@/components/MyRequestRows";
-import ShinseiCreate from "@/components/ShinseiCreate";
+import MyRequests from "@/components/MyRequestRows";
+import ShinseiForm from "@/components/ShinseiForm";
 import { getCurrentUser } from "@/lib/auth";
 import { listMyRequests } from "@/lib/portal";
+import { fileViews } from "@/lib/portal-files";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("mine"))("title") };
+  return { title: (await getTranslations("shinsei"))("title") };
 }
 
-const COLS = ["colCode", "colSubject", "colPriority", "colRoute", "colSubmitted", "colActions"] as const;
+const PATH = "/tao-de-nghi";
 
-/** Màn hình chính: danh sách đề nghị của bản thân; nút "+ Tạo đề nghị" mở màn hình tạo đề nghị mới */
-export default async function MyRequestsPage() {
-  const [user, t] = await Promise.all([getCurrentUser(), getTranslations("mine")]);
-  const rows = (await listMyRequests(user.account)).map((r) => ({ ...r, submittedAt: r.submittedAt.toISOString() }));
+/** Tạo đề nghị: hai tab con "Tạo mới" (form) và "Đề nghị của tôi" (?tab=mine) */
+export default async function ShinseiPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const mine = (await searchParams).tab === "mine";
+  const [user, t, ts] = await Promise.all([getCurrentUser(), getTranslations("mine"), getTranslations("shinsei")]);
+  const rows = (await listMyRequests(user.account)).map(({ files, ...r }) => ({ ...r, submittedAt: r.submittedAt.toISOString(), fileViews: fileViews({ files }) }));
   return (
     <>
-      <header className="page-header page-actions">
-        <div>
-          <h1>{t("title")}</h1>
-          <p>{t("subtitle")}</p>
-        </div>
-        <ShinseiCreate />
+      <header className="page-header">
+        <h1>{ts("title")}</h1>
+        {!mine && <p>{ts("subtitle")}</p>}
       </header>
-      <div className="card">
-        <div className="table-wrap">
-          <table className="tbl">
-            <thead>
-              <tr>{COLS.map((c) => <th key={c} scope="col" className={c === "colActions" ? "right" : undefined}>{t(c)}</th>)}</tr>
-            </thead>
-            {rows.length === 0 ? (
-              <tbody>
-                <tr>
-                  <td colSpan={COLS.length} className="empty">
-                    <strong>{t("none")}</strong>
-                    <span className="muted">{t("noneHint")}</span>
-                  </td>
-                </tr>
-              </tbody>
-            ) : (
-              <MyRequestRows rows={rows} />
-            )}
-          </table>
-        </div>
-      </div>
+      <nav className="tabs sub-tabs" aria-label={t("tabsLabel")}>
+        <Link href={PATH} className="tab" aria-current={mine ? undefined : "page"}>{t("tabNew")}</Link>
+        <Link href={`${PATH}?tab=mine`} className="tab" aria-current={mine ? "page" : undefined}>
+          {t("tabMine")} <span className="tab-count">{rows.length}</span>
+        </Link>
+      </nav>
+      {mine ? <MyRequests rows={rows} /> : <ShinseiForm />}
     </>
   );
 }

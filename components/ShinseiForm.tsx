@@ -1,21 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useToast } from "@/components/Toast";
 import { DEFAULT_ROUTE, PEOPLE } from "@/app/(app)/shinsei/types";
 import { submitShinseiAction } from "@/lib/actions";
+import { fileRejection, MAX_FILE_BYTES } from "@/lib/portal-upload-rules";
 
 const PRIORITIES = ["MEDIUM", "LOW", "HIGH"] as const;
 type Priority = (typeof PRIORITIES)[number];
 const DRAFT_KEY = "shinsei-draft-v1";
 const STAR = "*";
+const MINE_HREF = "/tao-de-nghi?tab=mine";
 
 type Draft = { subject: string; detail: string; priority: Priority; route: string[]; custom: boolean; savedAt?: string };
 
 /** Prototype: nhập tiêu đề + nội dung, chỉnh luồng duyệt (Approver… → Decider), lưu nháp hoặc gửi (chưa ghi DB) */
-export default function ShinseiForm({ onClose }: { onClose: () => void }) {
+export default function ShinseiForm() {
   const t = useTranslations("shinsei");
   const tp = useTranslations("priority");
   const toast = useToast();
@@ -24,7 +26,8 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
   const [subject, setSubject] = useState("");
   const [detail, setDetail] = useState("");
   const [priority, setPriority] = useState<Priority>("MEDIUM");
-  const [files, setFiles] = useState<string[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [route, setRoute] = useState<string[]>(DEFAULT_ROUTE);
   const [custom, setCustom] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -58,6 +61,19 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
     changeRoute(a);
   };
 
+  const clearFile = () => {
+    setFile(null);
+    if (fileInput.current) fileInput.current.value = ""; // chọn lại đúng tệp vừa xóa vẫn kích hoạt onChange
+  };
+  // Báo lỗi sớm: server vẫn kiểm tra lại. Tệp không hợp lệ thì bỏ chọn
+  const pickFile = (f: File | null) => {
+    if (!f) { setFile(null); return; }
+    const reject = fileRejection(f.name);
+    if (reject) { toast({ kind: "warn", text: t(reject === "noExt" ? "fileNoExt" : "fileBlocked", { name: f.name }) }); clearFile(); return; }
+    if (f.size > MAX_FILE_BYTES) { toast({ kind: "warn", text: t("fileTooBig", { name: f.name, mb: MAX_FILE_BYTES / 1024 / 1024 }) }); clearFile(); return; }
+    setFile(f);
+  };
+
   const saveDraft = () => {
     const d = new Date();
     const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -76,18 +92,19 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
     if (errors.subject || errors.detail) return;
     if (dup.size) { toast({ kind: "warn", text: t("route.dup") }); return; }
     start(async () => {
-      const res = await submitShinseiAction({ subject, detail, priority, files, route });
+      const fd = new FormData();
+      fd.set("data", JSON.stringify({ subject, detail, priority, route }));
+      if (file) fd.append("files", file);
+      const res = await submitShinseiAction(fd);
       if (!res.ok) { toast({ kind: "error", text: res.error }); return; }
       try { localStorage.removeItem(DRAFT_KEY); } catch { /* bỏ qua */ }
       toast({ kind: "ok", text: t("toastSent", { code: res.code, name: res.firstName }) });
-      onClose();
-      router.refresh(); // danh sách đề nghị của tôi cập nhật
+      router.push(MINE_HREF); // sang tab "Đề nghị của tôi"
     });
   };
 
   return (
-    <form className="shinsei" onSubmit={submit} noValidate>
-      <div className="shinsei-layout">
+    <form className="card shinsei" onSubmit={submit} noValidate>
       <section className="shinsei-sec">
         <h2 className="sec-title">{t("section")}</h2>
         <div className="form-grid">
@@ -105,9 +122,11 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
           </div>
           <div className="field span">
             <label htmlFor="f-files" className="field-label">{t("fields.files")}</label>
-            <input id="f-files" type="file" multiple onChange={(e) => setFiles([...(e.target.files ?? [])].map((f) => f.name))} />
+            <div className="file-pick">
+              <input id="f-files" ref={fileInput} type="file" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+              {file && <button type="button" className="btn btn-sm" onClick={clearFile}>{t("fields.fileClear")}</button>}
+            </div>
             <span className="muted small">{t("fields.filesHelp")}</span>
-            {files.length > 0 && <span className="muted small">{files.join(", ")}</span>}
           </div>
           <div className="field">
             <label htmlFor="f-priority" className="field-label">{t("fields.priority")}</label>
@@ -116,9 +135,6 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
             </select>
           </div>
         </div>
-      </section>
-
-      <aside className="shinsei-sec shinsei-route">
         <div className="rt-field">
           <div className="rt-head">
             <span className="field-label" id="rt-lbl">{t("route.title")}</span>
@@ -157,15 +173,14 @@ export default function ShinseiForm({ onClose }: { onClose: () => void }) {
             {dup.size > 0 && <p className="form-error small" role="alert">{t("route.dup")}</p>}
           </div>
         </div>
-      </aside>
-      </div>
+      </section>
+
 
       <div className="btn-row shinsei-actions">
         <span className="muted small draft-note" aria-live="polite">
           {draftNote}
           {draftNote && <> <button type="button" className="link-btn" onClick={dropDraft}>{t("draftDrop")}</button></>}
         </span>
-        <button type="button" className="btn" onClick={onClose}>{t("cancel")}</button>
         <button type="button" className="btn" onClick={saveDraft}>{t("saveDraft")}</button>
         <button type="submit" className="btn btn-primary" disabled={pending}>{t("submit")}</button>
       </div>

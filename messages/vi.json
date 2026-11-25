@@ -146,8 +146,9 @@
       "subjectPlaceholder": "Ví dụ: Xin cấp thẻ gửi xe",
       "detail": "Nội dung đề nghị",
       "files": "Tệp đính kèm",
-      "filesHelp": "Tệp được tải lên máy chủ, hệ thống chỉ lưu đường dẫn để người duyệt mở tệp.",
-      "priority": "Mức độ ưu tiên"
+      "filesHelp": "Chọn tối đa 1 tệp, không quá 10 MB; không nhận định dạng thực thi (.exe, .bat, .ps1, .js, .msi, .lnk…) hoặc tệp không có đuôi. Tệp được tải lên máy chủ, hệ thống chỉ lưu đường dẫn.",
+      "priority": "Mức độ ưu tiên",
+      "fileClear": "Xóa tệp"
     },
     "route": {
       "title": "Luồng phê duyệt",
@@ -164,11 +165,14 @@
     },
     "submitInvalid": "Thông tin đề nghị không hợp lệ. Hãy kiểm tra lại tiêu đề, nội dung và luồng phê duyệt.",
     "submitFailed": "Không gửi được đề nghị. Hãy thử lại sau.",
-    "cancel": "Hủy"
+    "fileTooBig": "Tệp \"{name}\" vượt quá {mb} MB.",
+    "fileBlocked": "Không nhận tệp \"{name}\": định dạng này có thể thực thi lệnh trên hệ thống.",
+    "fileNoExt": "Không nhận tệp \"{name}\": tệp phải có đuôi (định dạng) rõ ràng.",
+    "filesTooMany": "Chỉ được đính kèm tối đa {n} tệp."
   },
   "nav": {
     "label": "Menu chính",
-    "create": "Đề nghị của tôi",
+    "create": "Tạo đề nghị",
     "inbox": "Việc cần xử lý",
     "collapse": "Thu gọn menu",
     "expand": "Mở rộng menu",
@@ -177,8 +181,7 @@
   },
   "mine": {
     "title": "Đề nghị của tôi",
-    "subtitle": "Các đề nghị bạn đã gửi. Bấm \"Tạo đề nghị\" để gửi đề nghị mới; bấm vào một dòng để xem lại nội dung đã gửi.",
-    "colCode": "Số đề nghị",
+    "colCode": "Mã đề nghị",
     "colSubject": "Tiêu đề",
     "colPriority": "Ưu tiên",
     "colRoute": "Trạng thái",
@@ -187,8 +190,6 @@
     "view": "Xem",
     "none": "Bạn chưa gửi đề nghị nào.",
     "noneHint": "Đề nghị bạn gửi từ trang Tạo đề nghị sẽ hiện ở đây.",
-    "create": "Tạo đề nghị",
-    "dialogTitle": "Đề nghị {code}",
     "sentAt": "Gửi lúc",
     "detail": "Nội dung đề nghị",
     "files": "Tệp đính kèm",
@@ -197,17 +198,40 @@
     "you": "Bạn (người gửi)",
     "approver": "Approver",
     "decider": "Decider",
-    "steps": "{n} bước duyệt",
-    "state": {
-      "PENDING": "Đang chờ {name}",
-      "DONE": "Đã duyệt",
+    "tabsLabel": "Tạo đề nghị",
+    "tabNew": "Tạo mới",
+    "tabMine": "Đề nghị của tôi",
+    "search": "Tìm theo mã hoặc tiêu đề",
+    "count": "{n} đề nghị",
+    "colProgress": "Tiến độ",
+    "noMatch": "Không tìm thấy đề nghị khớp “{q}”.",
+    "goCreate": "Tạo đề nghị",
+    "overall": {
+      "PENDING": "Đang xử lý",
+      "DONE": "Hoàn tất",
       "RETURNED": "Bị trả lại"
     },
-    "step": {
-      "WAITING": "Chưa tới lượt",
-      "PENDING": "Đang chờ xử lý",
-      "DONE": "Đã xử lý",
-      "RETURNED": "Đã trả lại"
-    }
+    "waitConfirm": "Chờ {name} xác nhận",
+    "waitDecide": "Chờ {name} phê duyệt",
+    "paper": {
+      "lead": "Đề nghị nội dung sau.",
+      "subject": "Tiêu đề",
+      "returnedReason": "Lý do trả lại:"
+    },
+    "source": "Cổng đề nghị"
+  },
+  "openFile": {
+    "notInstalled": "Chưa mở được tệp. Có thể máy này chưa cài trình hỗ trợ mở tệp (rvsc-open).",
+    "guide": "Xem hướng dẫn cài đặt",
+    "open": "Mở"
+  },
+  "openGuide": {
+    "title": "Cài đặt trình mở tệp trên máy tính",
+    "subtitle": "Để bấm tên tệp đính kèm là mở được tệp trên chính máy của bạn, máy cần cài trình hỗ trợ mở tệp một lần.",
+    "stepsTitle": "Các bước",
+    "step1": "Liên hệ bộ phận IT để cài đặt (chạy Install-RvscOpen.ps1 trong thư mục client-handler, thường do chính sách nhóm GPO thực hiện khi đăng nhập).",
+    "step2": "Lần đầu bấm tên tệp, trình duyệt có thể hỏi có cho mở ứng dụng hay không: chọn cho phép (có thể chọn luôn cho phép).",
+    "step3": "Tệp phải nằm trên thư mục mạng dạng \\máy-chủ\thư-mục mà bạn có quyền truy cập. Nếu không, hệ thống báo không tìm thấy tệp hoặc không có quyền.",
+    "note": "Không dùng được trên điện thoại hoặc máy không phải Windows."
   }
 }
