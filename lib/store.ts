@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, type Column, count, desc, eq, ilike, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import { approvalInbox, inboxSystems, type ApprovalInboxRow, type InboxLine, type InboxRouteStep, type InboxStatus, type RequestPriority, type StepRole } from "@/db/schema";
 import { ApiError } from "@/lib/api-error";
 import type { InboxItem, patchItemSchema } from "@/lib/contract";
@@ -221,6 +221,8 @@ export interface InboxRow {
   href: string;
   /** Đang chờ người này và hệ thống nguồn cho xử lý ngay trên hộp việc */
   canAct: boolean;
+  /** Hệ thống nguồn có kênh gọi đã ký (inlineAct) → xem / xuất được mẫu đề nghị ở mọi trạng thái */
+  canExport: boolean;
   lineCount: number | null;
   totalQty: number | null;
   submittedAt: string;
@@ -246,20 +248,29 @@ const countWhere = async (where: SQL | undefined) => {
 
 /**
  * Danh sách việc của một người theo tab + bộ lọc, phân trang + sắp xếp phía server.
- * Không có sort: Chờ xử lý = gửi sớm nhất trước; Đã xử lý = vừa xử lý trước. Luôn thêm id làm tiêu chí phụ.
+ * Không có sort: Chờ xử lý = ưu tiên cao trước, cùng mức thì ngày gửi (申請) mới nhất trước; Đã xử lý = vừa xử lý trước. Luôn thêm id làm tiêu chí phụ.
  */
-export async function listInbox(account: string, opts: { tab: InboxTab; system: string; q: string }, table: TableQuery<InboxSort>) {
+/** Điều kiện tìm kiếm trên màn hình (mỗi ô chứa chuỗi, không phân biệt hoa thường; các ô có giá trị kết hợp AND) */
+export interface InboxSearch {
+  code: string;
+  title: string;
+  requester: string;
+}
+
+export async function listInbox(account: string, opts: { tab: InboxTab; system: string } & InboxSearch, table: TableQuery<InboxSort>) {
   const mine = ownedBy(account);
   const tabWhere: Record<InboxTab, SQL | undefined> = {
     todo: and(mine, eq(approvalInbox.status, "PENDING")),
     done: and(mine, ne(approvalInbox.status, "PENDING")),
   };
 
-  const q = opts.q.trim();
+  const contains = (col: Column, v: string) => (v.trim() ? ilike(col, likePattern(v.trim())) : undefined);
   const filters = and(
     tabWhere[opts.tab],
     opts.system !== "all" ? eq(approvalInbox.sourceSystem, opts.system) : undefined,
-    q ? or(ilike(approvalInbox.code, likePattern(q)), ilike(approvalInbox.title, likePattern(q)), ilike(approvalInbox.requesterName, likePattern(q))) : undefined,
+    contains(approvalInbox.code, opts.code),
+    contains(approvalInbox.title, opts.title),
+    contains(approvalInbox.requesterName, opts.requester),
   );
 
   const dir = table.dir === "asc" ? asc : desc;
@@ -272,7 +283,7 @@ export async function listInbox(account: string, opts: { tab: InboxTab; system: 
           table.sort === "priority"
           ? [dir(approvalInbox.priority), dir(approvalInbox.id)]
           : opts.tab === "todo"
-            ? [asc(approvalInbox.submittedAt), asc(approvalInbox.id)]
+            ? [desc(approvalInbox.priority), desc(approvalInbox.submittedAt), desc(approvalInbox.id)]
             : [sql`${approvalInbox.actedAt} DESC NULLS LAST`, desc(approvalInbox.id)];
 
   // Đếm trước để kẹp trang (trang vượt quá → trang cuối) rồi mới lấy các dòng của trang
@@ -305,6 +316,7 @@ export async function listInbox(account: string, opts: { tab: InboxTab; system: 
         status: r.status,
         href: itemUrl(baseUrl, r.deepLink),
         canAct: r.status === "PENDING" && inlineAct,
+        canExport: inlineAct,
         lineCount: r.summary.lineCount ?? null,
         totalQty: r.summary.totalQty ?? null,
         submittedAt: r.submittedAt.toISOString(),
@@ -335,6 +347,20 @@ export async function findActionableItem(account: string, id: number) {
   return row ?? null;
 }
 
+/**
+ * Việc của người này (mọi trạng thái) ở hệ thống đang hoạt động có kênh gọi đã ký (inlineAct) — để xem / xuất mẫu đề nghị.
+ * Hệ thống nguồn vẫn tự kiểm tra lại quyền xem đề nghị theo tài khoản. null nếu không phải việc của người này.
+ */
+export async function findExportableItem(account: string, id: number) {
+  const [row] = await db
+    .select({ item: approvalInbox, system: inboxSystems })
+    .from(approvalInbox)
+    .innerJoin(inboxSystems, eq(inboxSystems.key, approvalInbox.sourceSystem))
+    .where(and(eq(approvalInbox.id, id), ownedBy(account), eq(inboxSystems.inlineAct, true)))
+    .limit(1);
+  return row ?? null;
+}
+
 export interface RouteStep {
   stepNo: number;
   role: StepRole;
@@ -344,6 +370,8 @@ export interface RouteStep {
   /** WAITING = chưa tới lượt */
   status: InboxStatus | "WAITING";
   actedAt: string | null;
+  /** Bước của chính người đang xem */
+  mine: boolean;
 }
 
 export interface InboxDetail {
@@ -384,6 +412,7 @@ export async function getInboxDetail(account: string, id: number): Promise<Inbox
         assigneeName: s.assigneeName ?? null,
         status: r?.status ?? s.status,
         actedAt: r ? (r.actedAt?.toISOString() ?? null) : s.actedAt,
+        mine: s.assigneeAccount.toLowerCase() === account.toLowerCase(),
       };
     });
   return { route, lines: rows[0]?.lines ?? [] };

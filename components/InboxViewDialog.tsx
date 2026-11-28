@@ -2,12 +2,12 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { isLocale } from "@/i18n/config";
 import { getDetailAction } from "@/lib/actions";
 import { fmtDateTime, fmtNum, fmtStampDate } from "@/lib/format";
 import { FileList } from "@/components/MyRequestRows";
 import type { PortalFileView } from "@/lib/portal-state";
 import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
+import TemplatePreviewDialog from "./TemplatePreviewDialog";
 
 /**
  * Xem một việc. Chỉ dùng các trường chung của hộp việc (không có phần riêng của từng hệ thống)
@@ -15,11 +15,11 @@ import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
  */
 export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow; onClose: () => void; onAct: (action: "approve" | "return") => void }) {
   const t = useTranslations();
-  const localeRaw = useLocale();
-  const locale = isLocale(localeRaw) ? localeRaw : "vi";
+  const locale = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
 
   const [detail, setDetail] = useState<(InboxDetail & { files: PortalFileView[] }) | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -53,7 +53,10 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
       ref={ref}
       className="modal modal-wide modal-light"
       aria-labelledby="inbox-view-title"
-      onClose={onClose}
+      // React chuyển sự kiện close của hộp thoại con (Xem mẫu trước) lên đây: chỉ đóng khi chính hộp thoại này đóng
+      onClose={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       // Bấm ra ngoài hộp thoại (vào phần nền) để đóng
       onClick={(e) => {
         if (e.target === ref.current) ref.current?.close();
@@ -62,7 +65,8 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
       <div className="modal-head">
         <h2 id="inbox-view-title">{t("inbox.view.title", { code: row.code })}</h2>
         <p className="muted">
-          {row.systemName[locale]} · <span className={`pill pill-${row.priority.toLowerCase()}`}>{t(`priority.${row.priority}`)}</span> · {t(`inbox.status.${row.status}`)}
+          {row.systemName[locale]} · <span className={`pill pill-${row.priority.toLowerCase()}`}>{t(`priority.${row.priority}`)}</span>
+          {row.status !== "PENDING" && ` · ${t(`inbox.status.${row.status}`)}`}
           {row.actedAt && ` · ${fmtDateTime(row.actedAt, locale)}`} · {t("inbox.table.colSubmitted")}: {fmtDateTime(row.submittedAt, locale)}
         </p>
       </div>
@@ -120,28 +124,40 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
         </table>
       </div>
 
-      <div className="modal-foot">
-        <button type="button" className="btn" onClick={() => ref.current?.close()}>{t("common.close")}</button>
-        {openLink}
-        {row.canAct && (
-          <>
-            <button type="button" className="btn btn-danger" onClick={() => onAct("return")}>{t("inbox.act.returnBtn")}</button>
-            <button type="button" className="btn btn-primary" onClick={() => onAct("approve")}>{t(`roles.${row.role}`)}</button>
-          </>
-        )}
+      <div className="modal-foot view-foot">
+        {/* Hàng 1 bên trái: mẫu đề nghị Excel của hệ thống nguồn (xem trước + Xuất mẫu), ở mọi trạng thái */}
+        {row.canExport ? <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>{t("inbox.template.previewBtn")}</button> : <span />}
+        {/*
+          Lưới 3 cột bằng nhau, co theo nội dung (bên phải):
+          hàng 1 = Mở hệ thống gốc trải 2 cột cuối → rộng đúng Trả lại + khoảng cách + Xác nhận;
+          hàng 2 = Đóng, Trả lại, Xác nhận (không có quyền xử lý: chỉ Đóng ở cột cuối)
+        */}
+        <div className="view-actions">
+          {openLink}
+          <button type="button" className={`btn${row.canAct ? "" : " va-last"}`} onClick={() => ref.current?.close()}>{t("common.close")}</button>
+          {row.canAct && (
+            <>
+              <button type="button" className="btn btn-danger" onClick={() => onAct("return")}>{t("inbox.act.returnBtn")}</button>
+              <button type="button" className="btn btn-primary" onClick={() => onAct("approve")}>{t(`roles.${row.role}`)}</button>
+            </>
+          )}
+        </div>
       </div>
+      {previewOpen && <TemplatePreviewDialog row={row} onClose={() => setPreviewOpen(false)} />}
     </dialog>
   );
 }
 
-/** Một bước trong ô ký: người đã xử lý (xong / trả lại) được đóng mộc kèm tên + ngày; người chưa xử lý để trống như đơn giấy chưa ký */
+/** Một bước trong ô ký: luôn hiện tên người duyệt; người đã xử lý (xong / trả lại) có thêm mộc + ngày, người chưa xử lý chưa có mộc / ngày như đơn giấy chưa ký. Bước đang chờ chính người xem: tên in đậm (CSS .is-mine) */
 function Stamp({ step, sealLabel }: { step: RouteStep; sealLabel: string }) {
-  if (step.status !== "DONE" && step.status !== "RETURNED") return null;
+  const acted = step.status === "DONE" || step.status === "RETURNED";
+  // Chỉ nổi bật khi đang chờ chính người xem; đã xử lý xong thì như ô bình thường
+  const waitingMe = step.mine && step.status === "PENDING";
   return (
-    <div className="stamp" data-status={step.status}>
-      <span className="seal">{sealLabel}</span>
+    <div className={waitingMe ? "stamp is-mine" : "stamp"} data-status={step.status} aria-current={waitingMe ? "step" : undefined}>
+      {acted && <span className="seal">{sealLabel}</span>}
       <div className="stamp-name">{step.assigneeName ?? step.assignee}</div>
-      <div className="stamp-date">{fmtStampDate(step.actedAt)}</div>
+      {acted && <div className="stamp-date">{fmtStampDate(step.actedAt)}</div>}
     </div>
   );
 }

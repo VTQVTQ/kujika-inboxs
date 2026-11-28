@@ -5,7 +5,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import OpenFileButton from "@/components/OpenFileButton";
 import type { PortalRequestRow } from "@/db/schema";
-import { isLocale } from "@/i18n/config";
 import { fmtDate, fmtDateTime, fmtStampDate } from "@/lib/format";
 import { requestProgress, requestState, stepStatus, type PortalFileView } from "@/lib/portal-state";
 
@@ -36,8 +35,7 @@ export function FileList({ files }: { files: PortalFileView[] }) {
 /** "Đề nghị của tôi": ô tìm theo mã / tiêu đề, bảng tiến độ; bấm dòng (hoặc nút Xem) để xem phiếu chi tiết chỉ đọc */
 export default function MyRequests({ rows }: { rows: MyRequest[] }) {
   const t = useTranslations();
-  const localeRaw = useLocale();
-  const locale = isLocale(localeRaw) ? localeRaw : "vi";
+  const locale = useLocale();
   const [q, setQ] = useState("");
   const [viewing, setViewing] = useState<MyRequest | null>(null);
   const needle = q.trim().toLowerCase();
@@ -129,8 +127,7 @@ function StatusCell({ route }: { route: MyRequest["route"] }) {
 /** Phiếu chi tiết chỉ đọc (tờ đơn giấy): nội dung đã gửi + bảng ô đóng dấu Decider / Approver */
 function RequestDialog({ row, onClose }: { row: MyRequest; onClose: () => void }) {
   const t = useTranslations();
-  const localeRaw = useLocale();
-  const locale = isLocale(localeRaw) ? localeRaw : "vi";
+  const locale = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
