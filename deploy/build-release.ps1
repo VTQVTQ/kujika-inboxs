@@ -3,7 +3,7 @@
   Đóng gói bản phát hành Việc cần xử lý (inbox) để mang sang máy chủ KHÔNG có internet. CHẠY TRÊN MÁY CÓ INTERNET (máy dev), tại thư mục gốc dự án.
 
 .DESCRIPTION
-  1. npm ci + npm run build (npm ci cần internet).
+  1. npm ci + npm run build (npm ci cần internet; bản build không tải font vì dùng font hệ thống).
   2. Gom file chạy production vào thư mục release\inbox-<phiên bản>\: bản Next.js standalone (server.js do Next tự sinh,
      ~80 MB thay vì ~450 MB node_modules) cộng các gói mà scripts\*.mjs cài đặt (chạy ngoài Next) cần thêm (drizzle-orm, pg, dotenv).
   3. Tải bộ cài cần dùng offline vào ...\vendor\ (Node.js, NSSM, IIS URL Rewrite, IIS ARR) và kiểm tra chữ ký số của file .msi.
