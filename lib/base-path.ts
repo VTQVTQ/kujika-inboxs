@@ -1,5 +1,5 @@
 /** Tiền tố đường dẫn của app (basePath trong next.config.ts) khi chạy sau IIS/reverse proxy chung domain với app khác (kho ở /storage). */
-export const BASE_PATH = "/inbox";
+export const BASE_PATH = "/approval";
 
 /**
  * Thêm BASE_PATH vào URL tuyệt đối dựng thủ công (fetch(), window.open(), form action, <a>/<img> href/src).
