@@ -8,4 +8,5 @@ next-env.d.ts
 *.tsbuildinfo
 npm-debug.log*
 logs/
+/uploads/
 /release/

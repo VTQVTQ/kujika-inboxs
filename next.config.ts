@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Ẩn header "X-Powered-By: Next.js" (production chạy thẳng server.js do Next tự sinh, không qua Express)
   poweredByHeader: false,
+  // Gửi đề nghị kèm tệp: 1 tệp tối đa 10 MB (kiểm tra chính xác ở server)
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
 };
 
 export default withNextIntl(nextConfig);

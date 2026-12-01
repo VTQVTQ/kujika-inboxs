@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import AppSidebar from "@/components/AppSidebar";
 import DevUserSwitcher from "@/components/DevUserSwitcher";
 import { ToastProvider } from "@/components/Toast";
 import UserMenu from "@/components/UserMenu";
@@ -12,14 +13,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [user, t] = await Promise.all([getCurrentUser(), getTranslations("meta")]);
   return (
     <div className="shell">
-      <header className="topbar">
-        <span className="brand">{t("appTitle")}</span>
-        <div className="topbar-end">
-          {getAuthProvider() === "dev" && <DevUserSwitcher account={user.account} />}
-          <span className="user-chip">{user.display}</span>
-          <UserMenu max={FEEDBACK_MAX} isFeedbackAdmin={isFeedbackAdmin(user.account)} />
-        </div>
-      </header>
+      <AppSidebar
+        title={t("appTitle")}
+        footer={
+          <>
+            <div className="side-user">
+              <span className="user-chip">{user.display}</span>
+              <UserMenu max={FEEDBACK_MAX} isFeedbackAdmin={isFeedbackAdmin(user.account)} />
+            </div>
+            {getAuthProvider() === "dev" && <DevUserSwitcher account={user.account} />}
+          </>
+        }
+      />
       <ToastProvider>
         <main className="content">{children}</main>
       </ToastProvider>

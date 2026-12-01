@@ -5,6 +5,8 @@ import { withBasePath } from "@/lib/base-path";
 const DENIED_PATH = "/khong-co-quyen";
 /** API công khai cho hệ thống nguồn: xác thực bằng mã API (Bearer) ở từng route handler, không dùng danh tính Windows */
 const API_PATH = "/api/v1";
+/** Quy tắc mở tệp: trình xử lý rvsc-open:// trên máy client (PowerShell) tải về, không có danh tính trình duyệt */
+const OPEN_CONFIG_PATH = "/api/open-config";
 
 /** Chế độ test: nhập sai password → chờ một nhịp trước khi hỏi lại (dò password hàng loạt rất chậm) */
 const FAILED_LOGIN_DELAY_MS = 1000;
@@ -16,7 +18,7 @@ const FAILED_LOGIN_DELAY_MS = 1000;
  */
 export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  if (path === API_PATH || path.startsWith(API_PATH + "/")) return NextResponse.next();
+  if (path === API_PATH || path.startsWith(API_PATH + "/") || path === OPEN_CONFIG_PATH) return NextResponse.next();
 
   if (getAuthProvider() === "test" && !basicAuthAccount(req.headers.get(AUTHORIZATION_HEADER))) {
     // Có gửi thông tin đăng nhập nhưng sai: làm chậm trước khi hỏi lại

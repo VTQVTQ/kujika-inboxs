@@ -119,6 +119,54 @@ export const approvalInbox = pgTable(
 export type InboxSystemRow = typeof inboxSystems.$inferSelect;
 export type ApprovalInboxRow = typeof approvalInbox.$inferSelect;
 
+/** Một bước trong tuyến duyệt của đề nghị tạo từ trang Tạo đề nghị: CONFIRM = Approver, DECIDE = Decider */
+export type PortalStepStatus = "WAITING" | "PENDING" | "DONE" | "RETURNED";
+/** Tệp đính kèm đã tải lên máy chủ: chỉ lưu tên + đường dẫn (tương đối so với thư mục lưu tệp). Bản ghi cũ chỉ có tên (chuỗi) */
+export type PortalFile = { name: string; path: string; size: number };
+
+export type PortalRouteStep = {
+  account: string;
+  name: string;
+  role: StepRole;
+  /** Bản ghi cũ (trước khi có luồng duyệt) không có các trường dưới: coi bước đầu là PENDING, còn lại WAITING */
+  status?: PortalStepStatus;
+  actedAt?: string | null;
+  comment?: string;
+};
+
+/**
+ * Đề nghị do người dùng gửi từ trang Tạo đề nghị (hệ thống "Cổng đề nghị"): lưu lại để người gửi xem lại những gì mình đã gửi.
+ * Chỉ người gửi (requester_account) xem được.
+ */
+export const portalRequests = pgTable(
+  "portal_requests",
+  {
+    /** Mã tự tăng */
+    id: serial("id").primaryKey(),
+    /** Số đề nghị để hiển thị. VD: ĐN-KH-202611-003 */
+    code: text("code").notNull().unique(),
+    /** Tài khoản AD người gửi, viết thường (không kèm domain) */
+    requesterAccount: text("requester_account").notNull(),
+    /** Tên người gửi (chỉ để hiển thị) */
+    requesterName: text("requester_name").notNull(),
+    /** Tiêu đề */
+    subject: text("subject").notNull(),
+    /** Nội dung đề nghị */
+    detail: text("detail").notNull(),
+    /** Mức độ ưu tiên */
+    priority: requestPriority("priority").notNull().default("MEDIUM"),
+    /** Tên các tệp đính kèm (hiện chỉ lưu tên) */
+    files: jsonb("files").$type<(string | PortalFile)[]>().notNull().default([]),
+    /** Tuyến duyệt đã chọn: Approver... rồi Decider ở cuối */
+    route: jsonb("route").$type<PortalRouteStep[]>().notNull().default([]),
+    /** Lúc gửi */
+    submittedAt: tstz("submitted_at").notNull().defaultNow(),
+  },
+  (t) => [index("portal_requests_requester_idx").on(t.requesterAccount, t.submittedAt)],
+);
+
+export type PortalRequestRow = typeof portalRequests.$inferSelect;
+
 /** Trạng thái xử lý góp ý (text + CHECK, không dùng enum để chỉ thêm đúng 1 bảng) */
 export const FEEDBACK_STATUSES = ["NEW", "IN_PROGRESS", "DONE", "REJECTED"] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];

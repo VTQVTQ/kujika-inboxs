@@ -8,6 +8,15 @@ import { callSourceAct, fetchSourceTemplatePreview } from "@/lib/act";
 import { recordAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { getAuthProvider, USER_COOKIE } from "@/lib/auth-identity";
+import type { StepRole } from "@/db/schema";
+import { PEOPLE } from "@/app/(app)/shinsei/types";
+import { eq } from "drizzle-orm";
+import { approvalInbox, portalRequests } from "@/db/schema";
+import { db } from "@/lib/db";
+import { fileViews, removeUploads, saveUploads } from "@/lib/portal-files";
+import { fileRejection, MAX_FILE_BYTES, MAX_FILES } from "@/lib/portal-upload-rules";
+import type { PortalFileView } from "@/lib/portal-state";
+import { actOnPortalRequest, createPortalRequest, PORTAL_SYSTEM } from "@/lib/portal";
 import { findActionableItem, findExportableItem, getInboxDetail, type InboxDetail, markItemActed } from "@/lib/store";
 
 /** Tài khoản AD: chữ, số, ".", "_", "-" */
@@ -49,7 +58,13 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
   }
 
   const { item, system } = found;
-  const outcome = await callSourceAct(system, { sourceId: item.sourceId, stepNo: item.stepNo, action: input.data.action, comment: input.data.comment, account: user.account });
+  // Đề nghị tạo ngay trong ứng dụng này: xử lý nội bộ, không gọi API hệ thống ngoài
+  const outcome: Awaited<ReturnType<typeof callSourceAct>> =
+    system.key === PORTAL_SYSTEM
+      ? await actOnPortalRequest(user.account, item.sourceId, item.stepNo, input.data.action, input.data.comment).then((r) =>
+          r.ok ? { ok: true as const, message: "", approved: r.approved } : { ok: false as const, status: 409, message: "" },
+        )
+      : await callSourceAct(system, { sourceId: item.sourceId, stepNo: item.stepNo, action: input.data.action, comment: input.data.comment, account: user.account });
   await recordAudit({
     ...audit,
     result: outcome.ok ? "OK" : outcome.status === 401 || outcome.status === 403 ? "DENIED" : "ERROR",
@@ -62,16 +77,68 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
   // Hệ thống nguồn chỉ đẩy trạng thái mới sang SAU khi trả lời → tự đánh dấu việc này trước, rồi làm mới danh sách
   if (outcome.ok) await markItemActed(item.id, input.data.action === "approve" ? "DONE" : "RETURNED");
   revalidatePath("/viec-can-xu-ly");
+  revalidatePath("/tao-de-nghi");
   if (outcome.ok) return { ok: true, message: outcome.message || t("done"), approved: outcome.approved };
   if (outcome.status === 0) return { ok: false, error: t("unreachable") };
   return { ok: false, error: outcome.message || t("failed") };
 }
 
 /** Tuyến phê duyệt + các dòng hàng của đề nghị chứa việc này (để hiện trong hộp thoại xem) */
-export async function getDetailAction(id: number): Promise<InboxDetail> {
-  if (!Number.isInteger(id) || id <= 0) return { route: [], lines: [] };
+export async function getDetailAction(id: number): Promise<InboxDetail & { files: PortalFileView[] }> {
+  if (!Number.isInteger(id) || id <= 0) return { route: [], lines: [], files: [] };
   const user = await getCurrentUser();
-  return getInboxDetail(user.account, id);
+  const detail = await getInboxDetail(user.account, id);
+  if (detail.route.length === 0) return { ...detail, files: [] };
+  // Đề nghị tạo từ trang Tạo đề nghị: kèm tệp đính kèm (getInboxDetail đã xác nhận việc này là của người đang xem)
+  const [own] = await db.select({ system: approvalInbox.sourceSystem, sourceId: approvalInbox.sourceId }).from(approvalInbox).where(eq(approvalInbox.id, id)).limit(1);
+  if (!own || own.system !== PORTAL_SYSTEM) return { ...detail, files: [] };
+  const [req] = await db.select({ files: portalRequests.files }).from(portalRequests).where(eq(portalRequests.id, Number(own.sourceId))).limit(1);
+  return { ...detail, files: req ? fileViews(req) : [] };
+}
+
+const submitSchema = z.object({
+  subject: z.string().trim().min(1).max(120),
+  detail: z.string().trim().min(1).max(4000),
+  priority: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  route: z.array(z.string()).min(1).max(10),
+});
+
+export type SubmitShinseiResult = { ok: true; code: string; firstName: string } | { ok: false; error: string };
+
+/** Gửi đề nghị từ trang Tạo đề nghị: lưu lại để người gửi xem lại ở "Đề nghị của tôi" (người gửi lấy ở server) */
+export async function submitShinseiAction(form: FormData): Promise<SubmitShinseiResult> {
+  const t = await getTranslations("shinsei");
+  let input: unknown;
+  try { input = JSON.parse(String(form.get("data") ?? "")); } catch { return { ok: false, error: t("submitInvalid") }; }
+  const parsed = submitSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: t("submitInvalid") };
+  const uploads = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (uploads.length > MAX_FILES) return { ok: false, error: t("filesTooMany", { n: MAX_FILES }) };
+  const big = uploads.find((f) => f.size > MAX_FILE_BYTES);
+  if (big) return { ok: false, error: t("fileTooBig", { name: big.name, mb: MAX_FILE_BYTES / 1024 / 1024 }) };
+  // Đuôi bị chặn / không có đuôi: từ chối trước khi ghi bất kỳ tệp nào
+  const bad = uploads.find((f) => fileRejection(f.name));
+  if (bad) return { ok: false, error: t(fileRejection(bad.name) === "noExt" ? "fileNoExt" : "fileBlocked", { name: bad.name }) };
+  const v = parsed.data;
+  // Tuyến phải gồm toàn người có trong danh sách và không trùng
+  const people = v.route.map((id) => PEOPLE.find((p) => p.id === id));
+  if (people.some((p) => !p) || new Set(v.route).size !== v.route.length) return { ok: false, error: t("submitInvalid") };
+  const route = (people as NonNullable<(typeof people)[number]>[]).map((p, i, a) => ({ account: p.id, name: p.name, role: (i === a.length - 1 ? "DECIDE" : "CONFIRM") as StepRole }));
+
+  const user = await getCurrentUser();
+  const me = PEOPLE.find((p) => p.id === user.account);
+  let saved: Awaited<ReturnType<typeof saveUploads>> = [];
+  try {
+    saved = await saveUploads(uploads);
+    const row = await createPortalRequest({ requesterAccount: user.account, requesterName: me?.name ?? user.display, subject: v.subject, detail: v.detail, priority: v.priority, files: saved, route });
+    revalidatePath("/tao-de-nghi");
+    revalidatePath("/viec-can-xu-ly");
+    return { ok: true, code: row.code, firstName: route[0].name };
+  } catch (e) {
+    console.error("submitShinseiAction", e);
+    await removeUploads(saved);
+    return { ok: false, error: t("submitFailed") };
+  }
 }
 
 export type TemplatePreviewResult = { ok: true; html: string; fileName: string } | { ok: false; error: string };

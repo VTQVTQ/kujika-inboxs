@@ -9,6 +9,7 @@ import Pager from "@/components/Pager";
 import SortTh from "@/components/SortTh";
 import { PagerSkeleton, SkeletonRows } from "@/components/Skeleton";
 import { getCurrentUser } from "@/lib/auth";
+import { ensurePortalInboxSynced } from "@/lib/portal";
 import { INBOX_SORTS, type InboxSearch, type InboxTab, listActiveSystems, listInbox } from "@/lib/store";
 import { keepTableParams, parseTableQuery } from "@/lib/table";
 import { COLUMNS, TABS } from "./columns";
@@ -24,6 +25,7 @@ const PATH = "/viec-can-xu-ly";
 
 export default async function InboxPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
+  await ensurePortalInboxSynced();
   const [user, t, locale, systems] = await Promise.all([getCurrentUser(), getTranslations(), getLocale(), listActiveSystems()]);
 
   const tab = TABS.find((x) => x === one(sp.tab)) ?? "todo";
