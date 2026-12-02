@@ -106,6 +106,19 @@ export async function patchItem(system: string, sourceId: string, stepNo: number
   return row;
 }
 
+/**
+ * Đánh dấu tạm việc vừa xử lý thành công qua hệ thống nguồn để danh sách đổi ngay (hệ thống nguồn đẩy trạng thái mới SAU khi trả lời).
+ * Gói đồng bộ của hệ thống nguồn tới sau sẽ ghi đè bằng dữ liệu chuẩn (acted_at, việc của người duyệt kế tiếp).
+ * KHÔNG đổi source_version: nếu đổi, gói đó bị coi là cũ (stale) và bị bỏ → việc của người duyệt kế tiếp không xuất hiện.
+ * Chỉ sửa khi còn PENDING: gói đồng bộ có thể đã tới trước, khi đó giữ nguyên dữ liệu của hệ thống nguồn.
+ */
+export async function markItemActed(id: number, status: "DONE" | "RETURNED") {
+  await db
+    .update(approvalInbox)
+    .set({ status, actedAt: new Date() })
+    .where(and(eq(approvalInbox.id, id), eq(approvalInbox.status, "PENDING")));
+}
+
 /* ------------------------------------------------------------------ */
 /* Đọc cho API                                                         */
 /* ------------------------------------------------------------------ */

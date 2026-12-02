@@ -17,7 +17,7 @@ import { fileViews, removeUploads, saveUploads } from "@/lib/portal-files";
 import { fileRejection, MAX_FILE_BYTES, MAX_FILES } from "@/lib/portal-upload-rules";
 import type { PortalFileView } from "@/lib/portal-state";
 import { actOnPortalRequest, createPortalRequest, PORTAL_SYSTEM } from "@/lib/portal";
-import { findActionableItem, findExportableItem, getInboxDetail, type InboxDetail } from "@/lib/store";
+import { findActionableItem, findExportableItem, getInboxDetail, type InboxDetail, markItemActed } from "@/lib/store";
 
 /** Tài khoản AD: chữ, số, ".", "_", "-" */
 const ACCOUNT_PATTERN = /^[a-z0-9._-]{1,100}$/;
@@ -74,7 +74,8 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
     stepNo: String(item.stepNo),
     ...(outcome.ok ? {} : { errorCode: outcome.status === 0 ? "unreachable" : "rejected" }),
   });
-  // Hệ thống nguồn đã đẩy trạng thái mới sang hộp việc (hoặc việc đã đổi): làm mới danh sách
+  // Hệ thống nguồn chỉ đẩy trạng thái mới sang SAU khi trả lời → tự đánh dấu việc này trước, rồi làm mới danh sách
+  if (outcome.ok) await markItemActed(item.id, input.data.action === "approve" ? "DONE" : "RETURNED");
   revalidatePath("/viec-can-xu-ly");
   revalidatePath("/tao-de-nghi");
   if (outcome.ok) return { ok: true, message: outcome.message || t("done"), approved: outcome.approved };
