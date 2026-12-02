@@ -137,7 +137,7 @@ h1, h2, p { margin: 0; }
 .search-field { display: grid; gap: 6px; min-width: 0; }
 .search-field-label { font-size: 13px; font-weight: 500; color: var(--text-muted); }
 .search-field .input { width: 100%; min-width: 0; }
-/* Độ rộng do SearchPanel đặt (mép trái Xóa = mép trái nút Xem trên lưới); không nhỏ hơn cỡ tự nhiên của hai nút */
+/* Độ rộng do SearchPanel đặt (mép trái Xóa = mép trái nút 詳細 trên lưới); không nhỏ hơn cỡ tự nhiên của hai nút */
 .search-actions { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: max-content; }
 @media (max-width: 900px) {
   .search-panel { grid-template-columns: 1fr; }
@@ -174,10 +174,13 @@ h1, h2, p { margin: 0; }
 .btn[aria-disabled="true"], .btn:disabled { opacity: 0.5; pointer-events: none; }
 .btn-row { display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .btn-row.nowrap { flex-wrap: nowrap; }
-/* Các nhóm nút xếp chồng, căn phải (cột thao tác của bảng) */
-.btn-stack { display: inline-flex; flex-direction: column; align-items: stretch; gap: 8px; }
 /* Hai nút rộng bằng nhau, trải hết bề rộng của nhóm (mép thẳng hàng với hàng trên) */
 .btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Ô thao tác của bảng việc: 詳細 (trên) + Mở ở hệ thống gốc (dưới), rộng bằng nhau theo nhãn dài nhất, căn phải */
+.row-actions { display: inline-grid; gap: 8px; }
+/* Ô ý kiến trong hộp thoại 詳細 (dưới tờ đơn, cùng lề với tờ đơn) */
+.view-comment { display: grid; gap: 6px; margin: 0 24px; }
+.view-comment .field-label { margin-top: 0; }
 .dev-user { display: flex; gap: 6px; }
 
 /* ---------- Bảng ---------- */

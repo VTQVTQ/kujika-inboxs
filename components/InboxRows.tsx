@@ -6,18 +6,19 @@ import { createPortal } from "react-dom";
 import { COLUMNS } from "@/app/(app)/viec-can-xu-ly/columns";
 import { fmtDate, fmtNum } from "@/lib/format";
 import type { InboxRow } from "@/lib/store";
-import ActDialog from "./ActDialog";
 import { useInboxSelection } from "./InboxSelection";
 import InboxViewDialog from "./InboxViewDialog";
 
 const norm = (s: string) => s.normalize("NFC").toLocaleLowerCase();
 
-/** Thân bảng việc cần xử lý. Nhấp đúp vào dòng (hoặc nút Xem) mở hộp thoại xem nhanh; "Mở" đưa sang hệ thống gốc ở tab mới */
+/**
+ * Thân bảng việc cần xử lý. Nhấp đúp vào dòng (hoặc nút 詳細) mở hộp thoại 詳細 — nơi nhập ý kiến và Trả lại / Xác nhận / Phê duyệt;
+ * "Mở" đưa sang hệ thống gốc ở tab mới. Xử lý hàng loạt: chọn dòng (InboxSelection).
+ */
 export default function InboxRows({ rows }: { rows: InboxRow[] }) {
   const t = useTranslations();
   const locale = useLocale();
   const [viewing, setViewing] = useState<InboxRow | null>(null);
-  const [acting, setActing] = useState<{ row: InboxRow; action: "approve" | "return" } | null>(null);
 
   const { selected, toggle, setPageRows, quick } = useInboxSelection();
 
@@ -81,40 +82,23 @@ export default function InboxRows({ rows }: { rows: InboxRow[] }) {
               {r.status !== "PENDING" && <div className="muted small">{t(`inbox.status.${r.status}`)} · {fmtDate(r.actedAt, locale)}</div>}
             </td>
             <td className="right nowrap">
-              {/* Hàng trên: Xem + Mở ở hệ thống gốc; hàng dưới (chỉ việc xử lý được): Trả lại + Xác nhận / Phê duyệt, rộng bằng nhau và bằng hàng trên */}
-              <div className="btn-stack">
-                <div className="btn-row nowrap">
-                  <button type="button" className="btn btn-sm" onClick={() => setViewing(r)}>{t("common.view")}</button>
-                  <a className={`btn btn-sm${r.status === "PENDING" && !r.canAct ? " btn-primary" : ""}`} href={r.href} target="_blank" rel="noreferrer">
-                    {t("common.openOriginal")}
-                    <span aria-hidden="true"> ↗</span>
-                  </a>
-                </div>
-                {r.canAct && (
-                  <div className="btn-pair">
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => setActing({ row: r, action: "return" })}>{t("inbox.act.returnBtn")}</button>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => setActing({ row: r, action: "approve" })}>{t(`roles.${r.role}`)}</button>
-                  </div>
-                )}
+              {/*
+                Hai hàng, 2 nút rộng bằng nhau: 詳細 (xem + nhập ý kiến + xử lý) ở trên, Mở ở hệ thống gốc ở dưới.
+                Nút chính (tô màu) = việc người dùng cần làm tiếp: xử lý được → 詳細; đang chờ nhưng chỉ xử lý được ở hệ thống gốc → Mở
+              */}
+              <div className="row-actions">
+                <button type="button" className={`btn btn-sm${r.canAct ? " btn-primary" : ""}`} onClick={() => setViewing(r)}>{t("common.detail")}</button>
+                <a className={`btn btn-sm${r.status === "PENDING" && !r.canAct ? " btn-primary" : ""}`} href={r.href} target="_blank" rel="noreferrer">
+                  {t("common.openOriginal")}
+                  <span aria-hidden="true"> ↗</span>
+                </a>
               </div>
             </td>
           </tr>
         ))}
       </tbody>
       {/* Hộp thoại đưa ra document.body: <dialog> không được nằm trong <table> (lỗi hydration). Chỉ render sau khi bấm nên không có ở bản render server */}
-      {viewing &&
-        createPortal(
-          <InboxViewDialog
-            row={viewing}
-            onClose={() => setViewing(null)}
-            onAct={(action) => {
-              setViewing(null);
-              setActing({ row: viewing, action });
-            }}
-          />,
-          document.body,
-        )}
-      {acting && createPortal(<ActDialog row={acting.row} action={acting.action} onClose={() => setActing(null)} />, document.body)}
+      {viewing && createPortal(<InboxViewDialog row={viewing} onClose={() => setViewing(null)} />, document.body)}
     </>
   );
 }

@@ -1,22 +1,36 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
-import { getDetailAction } from "@/lib/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useToast } from "@/components/Toast";
+import { actOnItemAction, getDetailAction } from "@/lib/actions";
 import { fmtDateTime, fmtNum, fmtStampDate } from "@/lib/format";
 import { FileList } from "@/components/MyRequestRows";
 import type { PortalFileView } from "@/lib/portal-state";
 import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
 import TemplatePreviewDialog from "./TemplatePreviewDialog";
 
+/** Giới hạn độ dài ý kiến / lý do (khớp lib/actions.ts) */
+const COMMENT_MAX = 500;
+
 /**
- * Xem một việc. Chỉ dùng các trường chung của hộp việc (không có phần riêng của từng hệ thống)
- * nên mọi hệ thống nguồn hiển thị giống nhau. Việc được xử lý ở hệ thống gốc: nút mở ở tab mới.
+ * Hộp thoại 詳細 của một việc. Chỉ dùng các trường chung của hộp việc (không có phần riêng của từng hệ thống)
+ * nên mọi hệ thống nguồn hiển thị giống nhau. Việc xử lý được: ô ý kiến dưới tờ đơn, nút Trả lại / Xác nhận / Phê duyệt
+ * gửi ngay với ý kiến đó (không mở thêm hộp thoại; Trả lại bắt buộc có ý kiến). Quyền và trạng thái do hệ thống nguồn kiểm tra.
  */
-export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow; onClose: () => void; onAct: (action: "approve" | "return") => void }) {
+export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClose: () => void }) {
   const t = useTranslations();
   const locale = useLocale();
+  const router = useRouter();
+  const toast = useToast();
   const ref = useRef<HTMLDialogElement>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  // Nút vừa bấm (hiện "Đang xử lý…" trên đúng nút đó)
+  const [busy, setBusy] = useState<"approve" | "return" | null>(null);
 
   const [detail, setDetail] = useState<(InboxDetail & { files: PortalFileView[] }) | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -33,6 +47,30 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
       alive = false;
     };
   }, [row.id]);
+
+  const act = (action: "approve" | "return") => {
+    const isReturn = action === "return";
+    if (isReturn && !comment.trim()) {
+      setError(t("inbox.act.reasonRequired"));
+      commentRef.current?.focus();
+      return;
+    }
+    setBusy(action);
+    start(async () => {
+      setError(null);
+      const res = await actOnItemAction(row.id, action, comment);
+      if (res.ok) {
+        toast({ kind: "ok", text: isReturn ? t("inbox.act.toastReturned", { code: row.code }) : t(`inbox.act.toast${row.role}`, { code: row.code }) });
+        ref.current?.close();
+      } else {
+        setError(res.error);
+        toast({ kind: "error", text: res.error });
+      }
+      // Thành công hoặc việc đã đổi ở hệ thống gốc: làm mới danh sách phía sau hộp thoại
+      router.refresh();
+      setBusy(null);
+    });
+  };
 
   const openLink = (
     <a className={`btn${row.status === "PENDING" && !row.canAct ? " btn-primary" : ""}`} href={row.href} target="_blank" rel="noreferrer">
@@ -57,9 +95,13 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      // Bấm ra ngoài hộp thoại (vào phần nền) để đóng
+      onCancel={(e) => {
+        // Đang gửi: không đóng bằng Esc để không mất kết quả
+        if (pending) e.preventDefault();
+      }}
+      // Bấm ra ngoài hộp thoại (vào phần nền) để đóng; không đóng khi đang gửi hoặc đã nhập ý kiến (tránh mất chữ do lỡ tay)
       onClick={(e) => {
-        if (e.target === ref.current) ref.current?.close();
+        if (e.target === ref.current && !pending && !comment.trim()) ref.current?.close();
       }}
     >
       <div className="modal-head">
@@ -124,6 +166,27 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
         </table>
       </div>
 
+      {row.canAct && (
+        <div className="view-comment">
+          <label className="field-label" htmlFor="view-comment">{t("inbox.act.commentLabel")}</label>
+          <textarea
+            id="view-comment"
+            ref={commentRef}
+            className="textarea"
+            maxLength={COMMENT_MAX}
+            value={comment}
+            disabled={pending}
+            aria-invalid={error !== null || undefined}
+            aria-describedby={error ? "view-comment-error" : undefined}
+            onChange={(e) => {
+              setComment(e.target.value);
+              if (error) setError(null);
+            }}
+          />
+          {error && <p id="view-comment-error" className="form-error" role="alert">{error}</p>}
+        </div>
+      )}
+
       <div className="modal-foot view-foot">
         {/* Hàng 1 bên trái: mẫu đề nghị Excel của hệ thống nguồn (xem trước + Xuất mẫu), ở mọi trạng thái */}
         {row.canExport ? <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>{t("inbox.template.previewBtn")}</button> : <span />}
@@ -134,11 +197,15 @@ export default function InboxViewDialog({ row, onClose, onAct }: { row: InboxRow
         */}
         <div className="view-actions">
           {openLink}
-          <button type="button" className={`btn${row.canAct ? "" : " va-last"}`} onClick={() => ref.current?.close()}>{t("common.close")}</button>
+          <button type="button" className={`btn${row.canAct ? "" : " va-last"}`} disabled={pending} onClick={() => ref.current?.close()}>{t("common.close")}</button>
           {row.canAct && (
             <>
-              <button type="button" className="btn btn-danger" onClick={() => onAct("return")}>{t("inbox.act.returnBtn")}</button>
-              <button type="button" className="btn btn-primary" onClick={() => onAct("approve")}>{t(`roles.${row.role}`)}</button>
+              <button type="button" className="btn btn-danger" disabled={pending} aria-busy={busy === "return" || undefined} onClick={() => act("return")}>
+                {pending && busy === "return" ? t("inbox.act.processing") : t("inbox.act.returnBtn")}
+              </button>
+              <button type="button" className="btn btn-primary" disabled={pending} aria-busy={busy === "approve" || undefined} onClick={() => act("approve")}>
+                {pending && busy === "approve" ? t("inbox.act.processing") : t(`roles.${row.role}`)}
+              </button>
             </>
           )}
         </div>

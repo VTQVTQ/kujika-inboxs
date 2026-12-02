@@ -44,8 +44,8 @@ export function SearchPanel({ values, keep }: { values: InboxSearch; keep: Recor
     router.push(PATH, { scroll: false });
   };
 
-  // Mép trái nút Xóa thẳng mép trái nút Xem trên lưới: cột Thao tác rộng theo nội dung (đổi theo ngôn ngữ, thanh cuộn của bảng)
-  // nên đo vị trí nút Xem ở dòng đầu rồi nới nhóm nút sang trái (hai nút vẫn rộng bằng nhau; không nhỏ hơn cỡ tự nhiên — min-width ở CSS)
+  // Mép trái nút Xóa thẳng mép trái nút 詳細 trên lưới: cột Thao tác rộng theo nội dung (đổi theo ngôn ngữ, thanh cuộn của bảng)
+  // nên đo vị trí nút 詳細 ở dòng đầu rồi nới nhóm nút sang trái (hai nút vẫn rộng bằng nhau; không nhỏ hơn cỡ tự nhiên — min-width ở CSS)
   const actionsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const actions = actionsRef.current;
@@ -63,17 +63,17 @@ export function SearchPanel({ values, keep }: { values: InboxSearch; keep: Recor
     };
     const align = () => {
       frame = 0;
-      const view = wrap.querySelector<HTMLElement>("tbody .btn-stack .btn");
+      const view = wrap.querySelector<HTMLElement>("tbody .row-actions .btn");
       // Đang chờ dữ liệu / không có dòng: giữ độ rộng cũ để nút không nhảy qua lại
       if (!view) return sizeQuick();
-      // Theo dõi ô Thao tác của dòng đầu: cột đổi bề rộng (đổi ngôn ngữ, dữ liệu) thì nút Xem dời chỗ mà khung bảng không đổi cỡ
+      // Theo dõi ô Thao tác của dòng đầu: cột đổi bề rộng (đổi ngôn ngữ, dữ liệu) thì nút 詳細 dời chỗ mà khung bảng không đổi cỡ
       const cell = view.closest("td") ?? view;
       if (watched !== cell) {
         if (watched) ro.unobserve(watched);
         ro.observe(cell);
         watched = cell;
       }
-      // Màn hẹp, bảng cuộn ngang: nút Xem có thể khuất ngoài khung → dùng cỡ tự nhiên
+      // Màn hẹp, bảng cuộn ngang: nút 詳細 có thể khuất ngoài khung → dùng cỡ tự nhiên
       const scrolls = wrap.scrollWidth > wrap.clientWidth + 1;
       const width = actions.getBoundingClientRect().right - view.getBoundingClientRect().left;
       const next = !scrolls && width > 0 ? `${width}px` : "";

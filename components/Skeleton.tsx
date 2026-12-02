@@ -9,8 +9,8 @@ const WIDTH: Record<Shape, string[]> = {
   lines: ["85%", "50%"],
   pill: ["5.5em"],
   date: ["5.5em"],
-  /* Cột Thao tác: 2 hàng nút (Xem + Mở ở hệ thống gốc / Trả lại + Xác nhận) */
-  button: ["14em", "14em"],
+  /* Cột Thao tác: 2 hàng nút rộng bằng nhau (詳細 / Mở ở hệ thống gốc) */
+  button: ["12em", "12em"],
 };
 
 export function SkeletonRows({ columns, rows }: { columns: readonly { id: string; sk: Shape; right?: boolean }[]; rows: number }) {

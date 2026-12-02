@@ -4,7 +4,7 @@
     "appDescription": "すべてのシステムで、あなたの確認・承認を待っている申請をまとめて表示します。"
   },
   "common": {
-    "view": "表示",
+    "detail": "詳細",
     "close": "閉じる",
     "openOriginal": "元のシステムで開く",
     "devUser": "テストアカウント",
@@ -104,8 +104,8 @@
     },
     "act": {
       "returnBtn": "差し戻し",
-      "dialogTitle": "{action} {code}",
       "commentOptional": "コメント（任意）",
+      "commentLabel": "コメント（差し戻し時は必須）",
       "reasonLabel": "差し戻し理由（必須）",
       "processing": "処理中…",
       "invalid": "入力内容が正しくありません",
