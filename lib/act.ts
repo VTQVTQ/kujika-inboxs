@@ -1,5 +1,4 @@
 import "server-only";
-import { createHmac, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 /**
@@ -8,32 +7,15 @@ import { z } from "zod";
  *
  * Danh tính: tài khoản domain của NGƯỜI ĐANG MỞ hộp việc (lấy từ SSO / IIS ở server, không nhận từ trình duyệt) được đưa vào
  * yêu cầu. Hệ thống nguồn KHÔNG tin hộp việc về quyền: nó tự tra tài khoản trong danh sách người dùng của mình và tự kiểm tra
- * người đó có đúng là người được giao ở bước hiện tại không. Chữ ký HMAC chỉ chứng minh yêu cầu do hộp việc gửi, không bị sửa và còn mới.
+ * người đó có đúng là người được giao ở bước hiện tại không. Không ký yêu cầu (không dùng bí mật / token): chỉ dùng trong mạng nội bộ.
  *
  * Địa chỉ cố định: POST {baseUrl}/api/inbox/act. Đặc tả đầy đủ: docs/api.md mục 7.
  */
 
 const ACT_PATH = "/api/inbox/act";
 const TIMEOUT_MS = 20_000;
-/** Độ dài tối thiểu của INBOX_SIGNING_KEY (đoán mò không khả thi) */
-const SIGNING_KEY_MIN_LENGTH = 32;
-export const SIGNATURE_HEADER = "x-inbox-signature";
-export const TIMESTAMP_HEADER = "x-inbox-timestamp";
 
 export type ActAction = "approve" | "return";
-
-/**
- * Bí mật ký của một hệ thống = HMAC-SHA256(INBOX_SIGNING_KEY, "act:<khóa>:<phiên bản>"), dạng base64url.
- * Suy ra khi cần nên không lưu bí mật trong DB; quản trị lấy giá trị này (API quản trị) để đặt ở hệ thống nguồn.
- */
-export function deriveActionSecret(system: string, version: number) {
-  const key = process.env.INBOX_SIGNING_KEY;
-  if (!key || key.length < SIGNING_KEY_MIN_LENGTH) throw new Error(`Cần INBOX_SIGNING_KEY dài ít nhất ${SIGNING_KEY_MIN_LENGTH} ký tự`);
-  return createHmac("sha256", key).update(`act:${system}:${version}`).digest("base64url");
-}
-
-/** Chữ ký hex của `${timestamp}.${body}` (hệ thống nguồn tính lại bằng cùng bí mật để kiểm tra) */
-export const sign = (secret: string, timestamp: string, body: string) => createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
 
 export interface ActRequest {
   sourceId: string;
@@ -52,21 +34,15 @@ const responseSchema = z.object({
 
 export type ActOutcome = { ok: true; message: string; approved: boolean } | { ok: false; status: number; message: string };
 
-type SourceSystem = { key: string; baseUrl: string; actionSecretVersion: number };
+type SourceSystem = { key: string; baseUrl: string };
 
-/** POST đã ký (kèm nonce) tới API xử lý của hệ thống nguồn. Không theo chuyển hướng. null = không kết nối được / quá thời gian chờ */
-async function postSigned(system: SourceSystem, payload: Record<string, unknown>): Promise<Response | null> {
-  const body = JSON.stringify({ ...payload, nonce: randomUUID() });
-  const timestamp = String(Date.now());
+/** POST tới API xử lý của hệ thống nguồn. Không theo chuyển hướng. null = không kết nối được / quá thời gian chờ */
+async function postAct(system: SourceSystem, payload: Record<string, unknown>): Promise<Response | null> {
   try {
     return await fetch(system.baseUrl + ACT_PATH, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        [TIMESTAMP_HEADER]: timestamp,
-        [SIGNATURE_HEADER]: sign(deriveActionSecret(system.key, system.actionSecretVersion), timestamp, body),
-      },
-      body,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -78,7 +54,7 @@ async function postSigned(system: SourceSystem, payload: Record<string, unknown>
 
 /** Gửi yêu cầu xử lý. Chỉ dùng message ngắn đã kiểm tra của hệ thống nguồn, không chuyển tiếp nội dung khác */
 export async function callSourceAct(system: SourceSystem, req: ActRequest): Promise<ActOutcome> {
-  const res = await postSigned(system, { ...req });
+  const res = await postAct(system, { ...req });
   if (!res) return { ok: false, status: 0, message: "unreachable" };
   const parsed = responseSchema.safeParse(await res.json().catch(() => null));
   if (res.ok && parsed.success && parsed.data.ok) return { ok: true, message: parsed.data.message ?? "", approved: parsed.data.approved === true };
@@ -86,7 +62,7 @@ export async function callSourceAct(system: SourceSystem, req: ActRequest): Prom
 }
 
 /* ------------------------------------------------------------------ */
-/* Xuất mẫu đề nghị (chỉ đọc) — cùng API đã ký, action "template"      */
+/* Xuất mẫu đề nghị (chỉ đọc) — cùng API xử lý, action "template"      */
 /* ------------------------------------------------------------------ */
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -112,7 +88,7 @@ async function failure(res: Response | null): Promise<Failure> {
 
 /** HTML xem trước mẫu đề nghị (hệ thống nguồn kiểm tra quyền xem theo tài khoản) */
 export async function fetchSourceTemplatePreview(system: SourceSystem, req: { sourceId: string; account: string }): Promise<TemplatePreview> {
-  const res = await postSigned(system, { ...req, action: "template", format: "preview" });
+  const res = await postAct(system, { ...req, action: "template", format: "preview" });
   if (!res?.ok) return failure(res);
   const parsed = previewSchema.safeParse(await res.json().catch(() => null));
   return parsed.success ? parsed.data : { ok: false, status: 502, message: "" };
@@ -120,7 +96,7 @@ export async function fetchSourceTemplatePreview(system: SourceSystem, req: { so
 
 /** File Excel mẫu đề nghị. Chỉ nhận đúng loại .xlsx + tên file đúng dạng, không chuyển tiếp header khác */
 export async function fetchSourceTemplateFile(system: SourceSystem, req: { sourceId: string; account: string }): Promise<TemplateFile> {
-  const res = await postSigned(system, { ...req, action: "template", format: "xlsx" });
+  const res = await postAct(system, { ...req, action: "template", format: "xlsx" });
   if (!res?.ok) return failure(res);
   const disposition = res.headers.get("content-disposition") ?? "";
   if (res.headers.get("content-type") !== XLSX || !DISPOSITION_PATTERN.test(disposition)) return { ok: false, status: 502, message: "" };

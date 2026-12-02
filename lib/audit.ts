@@ -32,7 +32,7 @@ export interface AuditEntry {
   detail?: Record<string, string | number | boolean>;
 }
 
-/** Ngữ cảnh của một yêu cầu: authenticate() ghi người gọi, route handler ghi detail */
+/** Ngữ cảnh của một yêu cầu: requireAdmin() / requireSystem() ghi người gọi, route handler ghi detail */
 export interface AuditContext {
   actor: string;
   detail: Record<string, string | number | boolean>;

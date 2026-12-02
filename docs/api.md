@@ -1,7 +1,7 @@
 # API công khai của Việc cần xử lý
 
 Tài liệu cho nhóm phát triển các hệ thống muốn đưa việc duyệt của mình vào trang `/viec-can-xu-ly`.
-Mọi đường dẫn bắt đầu bằng `/api/v1`, **đặt sau tiền tố của ứng dụng** (`basePath` = `/inbox`, xem `lib/base-path.ts`): địa chỉ thật là `https://<máy chủ>/inbox/api/v1/...`. Các ví dụ bên dưới viết rút gọn, không kèm `/inbox`. Dữ liệu là JSON UTF-8 (`Content-Type: application/json; charset=utf-8`).
+Mọi đường dẫn bắt đầu bằng `/api/v1`, **đặt sau tiền tố của ứng dụng** (`basePath` = `/approval`, xem `lib/base-path.ts`): địa chỉ thật là `http(s)://<máy chủ>/approval/api/v1/...`. Các ví dụ bên dưới viết rút gọn, không kèm `/approval`. Dữ liệu là JSON UTF-8 (`Content-Type: application/json; charset=utf-8`).
 
 ## 1. Hộp việc là gì
 
@@ -13,32 +13,33 @@ Trang `/viec-can-xu-ly` chỉ đọc một bảng `approval_inbox`. Mỗi dòng 
 
 ## 2. Xác thực
 
-Header `Authorization: Bearer <mã>`. Có hai loại mã:
+**Không dùng mã API / token.** Hệ thống chỉ dùng trong mạng nội bộ (quyết định vận hành): ai gọi được tới địa chỉ API đều được dùng.
+Hệ thống được nhận biết bằng khóa trên đường dẫn (`/systems/{key}/...`); hệ thống phải đã đăng ký (`404 system_not_found`) và đang hoạt động (`403 system_inactive`).
+Muốn chặn ngay một hệ thống: `PATCH /api/v1/systems/{key}` với `{ "isActive": false }` (mục 3.3), có hiệu lực từ yêu cầu kế tiếp, không cần khởi động lại.
 
-| Mã | Cấp ở đâu | Dùng để |
-|---|---|---|
-| **Mã quản trị** | Biến môi trường `INBOX_ADMIN_TOKEN` (≥ 32 ký tự) | Đăng ký / sửa / xóa hệ thống, đổi mã API, truy vấn mọi hệ thống |
-| **Mã của hệ thống** | Trả **một lần** khi đăng ký hoặc đổi mã (`inb_…`); hộp việc chỉ lưu bản băm SHA-256 | Gửi và truy vấn việc của **chính hệ thống đó**. Dùng cho hệ thống khác bị `403` |
+- Hệ thống nguồn chạy cùng máy chủ với hộp việc: gọi thẳng Node qua `http://127.0.0.1:<port>/approval/api/v1` (không qua IIS).
+- Gọi qua IIS (`http://<máy chủ>/approval/api/v1`): nếu site bật Windows Authentication thì phải gửi kèm tài khoản Windows
+  (VD PowerShell `Invoke-RestMethod -UseDefaultCredentials`, `curl.exe --negotiate -u :`) hoặc cho phép Anonymous riêng đường dẫn này.
 
-Giữ mã trong biến môi trường của hệ thống nguồn, không ghi vào mã nguồn, log hay tài liệu. Mất mã thì đổi (mục 3.5), mã cũ hết hiệu lực ngay. Chỉ mở API trong mạng nội bộ (tường lửa / IIS giới hạn theo IP của các hệ thống nguồn), dùng HTTPS nếu đi qua mạng không tin cậy. Giới hạn 600 yêu cầu / phút / mã (`429`).
+Giới hạn 600 yêu cầu / phút / hệ thống (`429`).
 
-## 3. Quản trị hệ thống nguồn (mã quản trị)
+## 3. Quản trị hệ thống nguồn
 
 ### 3.1 Đăng ký
 
 ```
 POST /api/v1/systems
-{ "key": "kho", "nameVi": "Quản lý kho", "nameJa": "倉庫管理", "baseUrl": "http://kho.fivestar.local:3000" }
+{ "key": "kho", "nameVi": "Quản lý kho", "nameJa": "倉庫管理", "baseUrl": "http://fsvm013w11e/storage", "inlineAct": true }
 ```
 
 - `key`: chữ thường, số, `_`, `-`; bắt đầu bằng chữ cái; 2–30 ký tự.
-- `baseUrl`: địa chỉ gốc `http(s)://host[:port]`, không kèm đường dẫn / query. Link mở việc = `baseUrl` + `deepLink`.
-- `201` → `{ "system": {...}, "token": "inb_..." }`. **`token` chỉ hiện ở đây.** `409 system_exists` nếu khóa đã có.
+- `baseUrl`: địa chỉ gốc `http(s)://host[:port][/tiền tố]` (kèm `basePath` của hệ thống nguồn nếu có, VD kho là `/storage`), không kèm query. Link mở việc = `baseUrl` + `deepLink`.
+- `201` → `{ "system": {...} }`. `409 system_exists` nếu khóa đã có. Chỉ cần đăng ký **một lần**; dữ liệu nằm trong DB nên không mất khi triển khai lại.
 
 ### 3.2 Danh sách / chi tiết
 
-`GET /api/v1/systems` → `{ "systems": [...] }` (không bao giờ có token / bản băm).
-`GET /api/v1/systems/{key}` → `{ "system": {...} }` (mã quản trị hoặc mã của chính hệ thống).
+`GET /api/v1/systems` → `{ "systems": [...] }`.
+`GET /api/v1/systems/{key}` → `{ "system": {...} }` (kể cả hệ thống đang tạm ngưng).
 
 ### 3.3 Sửa
 
@@ -53,11 +54,7 @@ Chỉ các trường gửi lên được đổi. `isActive: false` = tạm ngưn
 
 `DELETE /api/v1/systems/{key}` → `{ "deleted": true }`. `409 system_has_items` nếu còn việc (xóa việc trước hoặc dùng `isActive: false`).
 
-### 3.5 Đổi mã API
-
-`POST /api/v1/systems/{key}/token` → `{ "system": {...}, "token": "inb_..." }`. Mã cũ hết hiệu lực ngay.
-
-## 4. Gửi và quản lý việc (mã của hệ thống, hoặc mã quản trị)
+## 4. Gửi và quản lý việc (hệ thống phải đang hoạt động)
 
 ### 4.1 Thay toàn bộ việc của một đề nghị
 
@@ -142,7 +139,7 @@ Chỉ các trường gửi lên được đổi (không đổi `stepNo`); trả 
 |---|---|
 | `GET /api/v1/systems/{key}/sources/{sourceId}/items` | Các việc của một đề nghị |
 | `GET /api/v1/systems/{key}/items?sourceId=&assignee=&status=&q=&page=&size=` | Việc của một hệ thống |
-| `GET /api/v1/items?system=&sourceId=&assignee=&status=&q=&page=&size=` | Việc của mọi hệ thống (chỉ mã quản trị) |
+| `GET /api/v1/items?system=&sourceId=&assignee=&status=&q=&page=&size=` | Việc của mọi hệ thống |
 
 Phân trang: `page` (từ 1), `size` (1–100, mặc định 20). Kết quả `{ "items": [...], "page": n, "size": n, "total": n }`, sắp theo `id` tăng dần. Mỗi phần tử:
 
@@ -166,8 +163,7 @@ Phân trang: `page` (từ 1), `size` (1–100, mặc định 20). Kết quả `{
 | HTTP | `code` | Khi nào |
 |---|---|---|
 | 400 | `invalid_request`, `invalid_json`, `invalid_base_url`, `invalid_source_id`, `invalid_step_no`, `duplicate_step` | Sai dữ liệu / schema |
-| 401 | `unauthorized` | Thiếu hoặc sai mã |
-| 403 | `forbidden`, `system_inactive` | Mã không thuộc hệ thống này / không phải mã quản trị / hệ thống tạm ngưng |
+| 403 | `system_inactive` | Hệ thống đang tạm ngưng (`isActive: false`) |
 | 404 | `system_not_found`, `item_not_found` | Chưa đăng ký / không có việc |
 | 409 | `system_exists`, `system_has_items` | Trùng khóa / còn việc |
 | 413 | `body_too_large` | Thân yêu cầu > 256 KB |
@@ -176,7 +172,7 @@ Phân trang: `page` (từ 1), `size` (1–100, mặc định 20). Kết quả `{
 
 ## 6. Danh sách kiểm tra khi thêm một hệ thống
 
-- [ ] Quản trị đăng ký hệ thống (3.1), lưu `token` vào biến môi trường của hệ thống nguồn.
+- [ ] Quản trị đăng ký hệ thống một lần (3.1).
 - [ ] Gọi `PUT` (4.1) ở **mọi** nơi đổi trạng thái bước duyệt, **sau khi commit**; lỗi thì ghi log và thử lại.
 - [ ] Luôn gửi **toàn bộ** việc hiện tại của đề nghị; không gửi bước chưa tới lượt; thu hồi / xóa gửi `items: []`.
 - [ ] `assigneeAccount` khớp tài khoản AD (không kèm domain) mà người dùng đăng nhập bằng.
@@ -190,44 +186,37 @@ Hệ thống nào bật `inlineAct` thì dòng việc đang chờ có thêm nút
 
 **Phân quyền theo tài khoản domain của người đang mở hộp việc.** Hộp việc lấy tài khoản từ SSO / IIS ở server (không nhận từ trình duyệt) và đưa vào yêu cầu. Hệ thống nguồn **không tin hộp việc về quyền**: tự tra tài khoản đó trong danh sách người dùng của mình, tự kiểm tra người đó đúng là người được giao ở bước hiện tại, và áp dụng mọi quy tắc nghiệp vụ như khi người đó thao tác trên chính hệ thống. Mọi hệ thống nguồn cần dùng cùng domain AD.
 
-### 7.1 Bật cho một hệ thống (mã quản trị)
+### 7.1 Bật cho một hệ thống
 
-1. Bật: `PATCH /api/v1/systems/{key}` với `{ "inlineAct": true }` (hoặc truyền `inlineAct` khi đăng ký).
-2. Lấy bí mật ký: `GET /api/v1/systems/{key}/action-secret` → `{ "secret": "...", "version": 1 }`. Đặt vào cấu hình của hệ thống nguồn (VD kho: `INBOX_ACT_SECRET`).
-3. Đổi bí mật: `POST /api/v1/systems/{key}/action-secret` (bí mật cũ hết hiệu lực ngay, phải đặt lại ở hệ thống nguồn).
-
-Hộp việc cần `INBOX_SIGNING_KEY` (≥ 32 ký tự) trong `.env`; bí mật của từng hệ thống suy ra từ khóa này, khóa hệ thống và phiên bản nên không lưu trong DB.
+Bật: `PATCH /api/v1/systems/{key}` với `{ "inlineAct": true }` (hoặc truyền `inlineAct` khi đăng ký). Không có bí mật ký nào phải cài.
 
 ### 7.2 API hệ thống nguồn phải cung cấp
 
 ```
 POST {baseUrl}/api/inbox/act
 Content-Type: application/json
-x-inbox-timestamp: <mili giây Unix>
-x-inbox-signature: <hex HMAC-SHA256(secret, "<timestamp>.<thân yêu cầu nguyên văn>")>
 ```
 
 ```json
-{ "sourceId": "12", "stepNo": 1, "action": "approve", "comment": "", "account": "nguyen.van.a", "nonce": "b0c1…uuid" }
+{ "sourceId": "12", "stepNo": 1, "action": "approve", "comment": "", "account": "nguyen.van.a" }
 ```
+
+Yêu cầu **không ký** (không có bí mật / token): hệ thống chỉ dùng trong mạng nội bộ.
 
 - `action`: `approve` (xác nhận / phê duyệt) hoặc `return` (trả lại, bắt buộc có `comment`).
 - `account`: tài khoản domain người bấm, không kèm domain, chữ thường.
 
 Hệ thống nguồn **phải**:
-1. Kiểm tra chữ ký bằng so sánh thời gian không đổi và từ chối nếu `x-inbox-timestamp` lệch quá 60 giây (`401`).
-2. Chống phát lại: nhớ `nonce` đã dùng ít nhất 5 phút (`401`).
-3. Tra `account` trong người dùng đang hoạt động của mình (`403` nếu không có).
-4. Xác minh việc còn đang chờ đúng người đó ở bước `stepNo` (`409` nếu không); sau đó thực hiện thao tác với đầy đủ kiểm tra nghiệp vụ, ghi nhật ký và thông báo của chính nó.
-5. Đẩy trạng thái mới sang hộp việc bằng `PUT` (mục 4.1) **trước khi trả lời**, để danh sách trên hộp việc làm mới đúng ngay.
-6. Không bao giờ lấy quyền từ nơi khác ngoài tài khoản trong yêu cầu đã ký.
+1. Tra `account` trong người dùng đang hoạt động của mình (`403` nếu không có).
+2. Xác minh việc còn đang chờ đúng người đó ở bước `stepNo` (`409` nếu không); sau đó thực hiện thao tác với đầy đủ kiểm tra nghiệp vụ, ghi nhật ký và thông báo của chính nó.
+3. Đẩy trạng thái mới sang hộp việc bằng `PUT` (mục 4.1) **trước khi trả lời**, để danh sách trên hộp việc làm mới đúng ngay.
+4. Không bao giờ lấy quyền từ nơi khác ngoài tài khoản trong yêu cầu.
 
 Phản hồi (JSON):
 
 | HTTP | Thân | Ý nghĩa |
 |---|---|---|
 | 200 | `{ "ok": true, "message": "...", "approved": true }` | Đã xử lý. `approved: true` = phê duyệt cuối cùng |
-| 401 | `{ "ok": false, "code": "bad_signature" \| "replayed" }` | Chữ ký sai / hết hạn / phát lại |
 | 403 | `{ "ok": false, "code": "unknown_user", "message": "..." }` | Tài khoản không có quyền ở hệ thống này |
 | 409 | `{ "ok": false, "code": "not_actionable", "message": "..." }` | Việc không còn chờ người này |
 | 422 | `{ "ok": false, "code": "rejected", "message": "..." }` | Từ chối theo nghiệp vụ (VD không đủ tồn) |
@@ -236,7 +225,9 @@ Phản hồi (JSON):
 
 ### 7.3 Triển khai
 
-- Chỉ mở đường dẫn này trong mạng nội bộ cho máy chủ hộp việc. Đây là cuộc gọi giữa hai máy chủ nên **không có người dùng Windows**: nếu hệ thống nguồn bắt Windows Authentication cho mọi đường dẫn ở IIS, phải để ngỏ riêng `POST /api/inbox/act` (chữ ký thay cho đăng nhập Windows): cho phép Anonymous riêng đường dẫn này ở IIS (kể cả khi hệ thống nguồn có `basePath`, ví dụ kho là `/storage/api/inbox/act`). Ở phía ứng dụng, middleware của hệ thống nguồn cũng phải bỏ qua đường dẫn này.
+- Chỉ mở đường dẫn này trong mạng nội bộ cho máy chủ hộp việc. Đây là cuộc gọi giữa hai máy chủ nên **không có người dùng Windows**: nếu hệ thống nguồn bắt Windows Authentication cho mọi đường dẫn ở IIS, phải để ngỏ riêng `POST /api/inbox/act`: cho phép Anonymous riêng đường dẫn này ở IIS (kể cả khi hệ thống nguồn có `basePath`, ví dụ kho là `/storage/api/inbox/act`). Ở phía ứng dụng, middleware của hệ thống nguồn cũng phải bỏ qua đường dẫn này.
 - Hệ thống nào chưa có API này giữ `inlineAct = false`: người dùng vẫn dùng **Mở ở hệ thống gốc**.
 - Hộp việc ghi audit (file) mỗi lần bấm: `item.approve` / `item.return`, `actor` = `user:<tài khoản>`.
-- Rủi ro cần chấp nhận: ai nắm `INBOX_SIGNING_KEY` hoặc bí mật của một hệ thống có thể xử lý thay người khác trong phạm vi các việc đang chờ người đó ở hệ thống ấy. Giữ các khóa này như mật khẩu quản trị.
+- Rủi ro đã chấp nhận (quyết định vận hành, hệ thống nội bộ): không có token / chữ ký nên ai gọi được tới API của hộp việc hoặc tới `/api/inbox/act` của hệ thống nguồn
+  có thể gửi việc giả, hoặc xử lý thay người khác trong phạm vi các việc đang chờ người đó. Muốn giảm rủi ro mà không cần token: cho hai hệ thống gọi nhau qua `127.0.0.1`
+  và chặn hai đường dẫn này ở IIS với bên ngoài (Request Filtering → Deny URL).

@@ -1,19 +1,19 @@
 import { auditDetail } from "@/lib/audit";
-import { json, readJson, requireAdmin, requireSystem, route } from "@/lib/api";
+import { json, readJson, requireAdmin, route } from "@/lib/api";
 import { patchSystemSchema } from "@/lib/contract";
 import { deleteSystem, getSystemOrThrow, updateSystem } from "@/lib/systems";
 
 type Ctx = { params: Promise<{ key: string }> };
 
-/** Thông tin một hệ thống (mã quản trị, hoặc mã của chính hệ thống đó) */
+/** Thông tin một hệ thống (kể cả hệ thống đang tạm ngưng) */
 export const GET = route("system.get", async (req, { params }: Ctx) => {
   const { key } = await params;
-  await requireSystem(req, key);
+  await requireAdmin(req);
   const { tokenHash: _tokenHash, ...system } = await getSystemOrThrow(key);
   return json({ system });
 });
 
-/** Sửa tên / địa chỉ gốc / tạm ngưng (mã quản trị) */
+/** Sửa tên / địa chỉ gốc / tạm ngưng (API quản trị) */
 export const PATCH = route("system.update", async (req, { params }: Ctx) => {
   const { key } = await params;
   await requireAdmin(req);
@@ -22,7 +22,7 @@ export const PATCH = route("system.update", async (req, { params }: Ctx) => {
   return json({ system: await updateSystem(key, input) });
 });
 
-/** Xóa hệ thống chưa có việc nào (mã quản trị) */
+/** Xóa hệ thống chưa có việc nào (API quản trị) */
 export const DELETE = route("system.delete", async (req, { params }: Ctx) => {
   const { key } = await params;
   await requireAdmin(req);

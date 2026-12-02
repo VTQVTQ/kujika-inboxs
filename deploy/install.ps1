@@ -256,10 +256,6 @@ if ($firstInstall) {
 }
 $cfg["AUTH_AD_DOMAIN"] = $Domain.ToLower()
 $cfg["PORT"] = "$AppPort"
-# Mã quản trị API (đăng ký hệ thống nguồn) và khóa ký (suy ra bí mật ký lời gọi sang hệ thống nguồn): sinh một lần, KHÔNG đổi ở lần chạy lại —
-# đổi INBOX_SIGNING_KEY làm mọi hệ thống nguồn đã đăng ký từ chối chữ ký cho tới khi đổi lại action-secret
-if (-not $cfg.Contains("INBOX_ADMIN_TOKEN")) { $cfg["INBOX_ADMIN_TOKEN"] = New-Secret 32 }
-if (-not $cfg.Contains("INBOX_SIGNING_KEY")) { $cfg["INBOX_SIGNING_KEY"] = New-Secret 32 }
 # Nhật ký hoạt động API nằm ngoài thư mục cài (không bị mất khi cập nhật / gỡ)
 if (-not $cfg.Contains("AUDIT_LOG_DIR")) { $cfg["AUDIT_LOG_DIR"] = (Join-Path $DataDir "audit") }
 $cfg["HOSTNAME"] = "127.0.0.1"
@@ -271,7 +267,7 @@ Do-It "Ghi $envPath (không BOM, hạn chế quyền đọc)" {
   Write-EnvFile $envPath $cfg "# Tạo bởi deploy/install.ps1 — CHỨA BÍ MẬT, không chia sẻ / không đưa vào git. Sửa tay rồi restart dịch vụ $ServiceName."
   Lock-Acl $envPath $null
 }
-Ok ".env sẵn sàng$(if (-not $firstInstall) { ' (giữ giá trị cũ của DATABASE_URL, INBOX_ADMIN_TOKEN, INBOX_SIGNING_KEY)' })"
+Ok ".env sẵn sàng$(if (-not $firstInstall) { ' (giữ giá trị cũ của DATABASE_URL)' })"
 
 # ---------- 6. tạo DB + migration ----------
 Step "6/11" "Database và migration"
@@ -457,8 +453,8 @@ $url = "http://$(if ($HostName) { $HostName } else { $env:COMPUTERNAME })$(if ($
 Say "`nHOÀN TẤT$(if ($DryRun) { ' (xem trước — chưa thay đổi gì)' })." "Green"
 Say "  Địa chỉ        : $url"
 Say "  Đăng nhập      : tài khoản Windows trong domain (trình duyệt trong domain tự đăng nhập). Hệ thống không có bảng người dùng: ai vào được chỉ thấy việc giao cho tài khoản của mình."
-Say "  Đăng ký hệ thống nguồn : POST /$ApiPath/systems bằng mã quản trị INBOX_ADMIN_TOKEN (nằm trong $envPath) — xem docs/api.md"
-Say "  File cấu hình  : $envPath  (chứa bí mật — hãy sao lưu an toàn: mất INBOX_SIGNING_KEY thì phải cấp lại action-secret cho từng hệ thống nguồn)"
+Say "  Đăng ký hệ thống nguồn : POST /$ApiPath/systems (không cần mã API) — xem docs/api.md"
+Say "  File cấu hình  : $envPath  (chứa mật khẩu DB — hãy sao lưu an toàn)"
 Say "  Nhật ký API    : $(if ($cfg.Contains('AUDIT_LOG_DIR')) { $cfg['AUDIT_LOG_DIR'] } else { Join-Path $DataDir 'audit' })  (audit-YYYY-MM-DD.log, không tự xóa — nhớ đưa vào lịch sao lưu / dọn)"
 Say "  Log dịch vụ    : $logDir\server.log, server-error.log      Log cài đặt: $Log"
 if ($Steps.Warn.Count) { Say "`nCẦN XEM LẠI:" "Yellow"; $Steps.Warn | ForEach-Object { Say "  - $_" "Yellow" } }

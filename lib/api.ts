@@ -1,17 +1,14 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodTypeAny, type z } from "zod";
 import { ApiError } from "@/lib/api-error";
 import { auditActor, auditContext, recordAudit, runWithAudit } from "@/lib/audit";
 import { SOURCE_ID_MAX, SYSTEM_KEY_PATTERN } from "@/lib/contract";
-import { findSystemByToken } from "@/lib/systems";
+import { getSystem } from "@/lib/systems";
 
-/** Mã quản trị API tối thiểu 32 ký tự (đoán mò không khả thi) */
-const ADMIN_TOKEN_MIN_LENGTH = 32;
 /** Thân yêu cầu tối đa (byte): một đề nghị tối đa 50 việc, mỗi việc vài trăm byte */
 const BODY_MAX_BYTES = 256 * 1024;
-/** Giới hạn tần suất: số yêu cầu mỗi phút cho mỗi mã API */
+/** Giới hạn tần suất: số yêu cầu mỗi phút cho mỗi hệ thống (và cho nhóm API quản trị) */
 const RATE_LIMIT_PER_MINUTE = 600;
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_KEYS = 1000;
@@ -20,59 +17,39 @@ export type Caller = { kind: "admin" } | { kind: "system"; key: string };
 
 const rate = new Map<string, { windowStart: number; count: number }>();
 
-function checkRate(tokenHash: string) {
+function checkRate(bucket: string) {
   const now = Date.now();
   if (rate.size >= RATE_MAX_KEYS) rate.clear();
-  const slot = rate.get(tokenHash);
+  const slot = rate.get(bucket);
   if (!slot || now - slot.windowStart >= RATE_WINDOW_MS) {
-    rate.set(tokenHash, { windowStart: now, count: 1 });
+    rate.set(bucket, { windowStart: now, count: 1 });
     return;
   }
   slot.count++;
   if (slot.count > RATE_LIMIT_PER_MINUTE) throw new ApiError(429, "rate_limited", "Quá nhiều yêu cầu, thử lại sau");
 }
 
-const digest = (s: string) => createHash("sha256").update(s).digest();
-
-function isAdminToken(token: string) {
-  const admin = process.env.INBOX_ADMIN_TOKEN;
-  if (!admin || admin.length < ADMIN_TOKEN_MIN_LENGTH) return false;
-  return timingSafeEqual(digest(token), digest(admin));
-}
-
-/**
- * Xác thực mã API ở header Authorization: Bearer <mã>.
- * Mã quản trị (INBOX_ADMIN_TOKEN) = admin; mã của một hệ thống đang hoạt động = system. Còn lại 401.
+/*
+ * API /api/v1 KHÔNG dùng mã API (token): hệ thống chỉ chạy trong mạng nội bộ, ai gọi được tới địa chỉ này đều được dùng.
+ * Hệ thống được nhận biết bằng khóa trên đường dẫn (/systems/{key}/...). Muốn chặn một hệ thống: đặt isActive = false.
  */
-export async function authenticate(req: NextRequest): Promise<Caller> {
-  const header = req.headers.get("authorization") ?? "";
-  const token = header.length <= 300 && header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
-  if (!token) throw new ApiError(401, "unauthorized", "Thiếu hoặc sai mã API (Authorization: Bearer <mã>)");
-  checkRate(digest(token).toString("hex"));
 
-  if (isAdminToken(token)) {
-    auditActor("admin");
-    return { kind: "admin" };
-  }
-  const system = await findSystemByToken(token);
-  if (!system) throw new ApiError(401, "unauthorized", "Thiếu hoặc sai mã API (Authorization: Bearer <mã>)");
-  auditActor(`system:${system.key}`);
-  if (!system.isActive) throw new ApiError(403, "system_inactive", "Hệ thống đang tạm ngưng");
-  return { kind: "system", key: system.key };
+/** API quản trị (đăng ký / sửa / xóa hệ thống, truy vấn mọi hệ thống) */
+export async function requireAdmin(_req: NextRequest): Promise<Caller> {
+  checkRate("admin");
+  auditActor("admin");
+  return { kind: "admin" };
 }
 
-export async function requireAdmin(req: NextRequest) {
-  const caller = await authenticate(req);
-  if (caller.kind !== "admin") throw new ApiError(403, "forbidden", "Chỉ mã quản trị được dùng chức năng này");
-  return caller;
-}
-
-/** Quản trị hoặc chính hệ thống này; mã của hệ thống khác bị 403 (không ghi / đọc việc của hệ thống khác) */
-export async function requireSystem(req: NextRequest, key: string) {
+/** API của một hệ thống: hệ thống phải đã đăng ký và đang hoạt động (isActive) */
+export async function requireSystem(_req: NextRequest, key: string): Promise<Caller> {
   if (!SYSTEM_KEY_PATTERN.test(key)) throw new ApiError(404, "system_not_found", "Hệ thống chưa được đăng ký");
-  const caller = await authenticate(req);
-  if (caller.kind === "system" && caller.key !== key) throw new ApiError(403, "forbidden", "Mã API không thuộc hệ thống này");
-  return caller;
+  checkRate(`system:${key}`);
+  auditActor(`system:${key}`);
+  const system = await getSystem(key);
+  if (!system) throw new ApiError(404, "system_not_found", "Hệ thống chưa được đăng ký");
+  if (!system.isActive) throw new ApiError(403, "system_inactive", "Hệ thống đang tạm ngưng");
+  return { kind: "system", key };
 }
 
 /** Mã đối tượng ở đường dẫn: 1–100 ký tự, không điều khiển */
