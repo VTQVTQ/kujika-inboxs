@@ -8,15 +8,13 @@ import { callSourceAct, fetchSourceTemplatePreview } from "@/lib/act";
 import { recordAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { getAuthProvider, USER_COOKIE } from "@/lib/auth-identity";
-import type { StepRole } from "@/db/schema";
-import { PEOPLE } from "@/app/(app)/shinsei/types";
 import { eq } from "drizzle-orm";
 import { approvalInbox, portalRequests } from "@/db/schema";
 import { db } from "@/lib/db";
 import { fileViews, removeUploads, saveUploads } from "@/lib/portal-files";
 import { fileRejection, MAX_FILE_BYTES, MAX_FILES } from "@/lib/portal-upload-rules";
 import type { PortalFileView } from "@/lib/portal-state";
-import { actOnPortalRequest, createPortalRequest, PORTAL_SYSTEM } from "@/lib/portal";
+import { actOnPortalRequest, createPortalRequest, PORTAL_SYSTEM, resolvePortalRoute } from "@/lib/portal";
 import { findActionableItem, findExportableItem, getInboxDetail, type InboxDetail, markItemActed } from "@/lib/store";
 
 /** Tài khoản AD: chữ, số, ".", "_", "-" */
@@ -120,17 +118,16 @@ export async function submitShinseiAction(form: FormData): Promise<SubmitShinsei
   const bad = uploads.find((f) => fileRejection(f.name));
   if (bad) return { ok: false, error: t(fileRejection(bad.name) === "noExt" ? "fileNoExt" : "fileBlocked", { name: bad.name }) };
   const v = parsed.data;
-  // Tuyến phải gồm toàn người có trong danh sách và không trùng
-  const people = v.route.map((id) => PEOPLE.find((p) => p.id === id));
-  if (people.some((p) => !p) || new Set(v.route).size !== v.route.length) return { ok: false, error: t("submitInvalid") };
-  const route = (people as NonNullable<(typeof people)[number]>[]).map((p, i, a) => ({ account: p.id, name: p.name, role: (i === a.length - 1 ? "DECIDE" : "CONFIRM") as StepRole }));
-
   const user = await getCurrentUser();
-  const me = PEOPLE.find((p) => p.id === user.account);
+  // Tuyến kiểm tra lại với danh bạ tài khoản: đang hoạt động, nhóm group-admin, không trùng, không phải chính người gửi
+  const resolved = await resolvePortalRoute(user.account, v.route);
+  if (!resolved) return { ok: false, error: t("submitInvalid") };
+  const { route } = resolved;
+
   let saved: Awaited<ReturnType<typeof saveUploads>> = [];
   try {
     saved = await saveUploads(uploads);
-    const row = await createPortalRequest({ requesterAccount: user.account, requesterName: me?.name ?? user.display, subject: v.subject, detail: v.detail, priority: v.priority, files: saved, route });
+    const row = await createPortalRequest({ requesterAccount: user.account, requesterName: resolved.requesterName ?? user.display, subject: v.subject, detail: v.detail, priority: v.priority, files: saved, route });
     revalidatePath("/tao-de-nghi");
     revalidatePath("/viec-can-xu-ly");
     return { ok: true, code: row.code, firstName: route[0].name };

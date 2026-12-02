@@ -2,6 +2,8 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { inboxSystems, portalRequests, type PortalFile, type PortalRequestRow, type PortalRouteStep, type PortalStepStatus, type RequestPriority } from "@/db/schema";
+import type { Person } from "@/app/(app)/shinsei/types";
+import { type AccountInfo, ADMIN_GROUP, getAccountsByUsernames, listActiveAccounts } from "@/lib/account-db";
 import type { InboxItem } from "@/lib/contract";
 import { BASE_PATH } from "@/lib/base-path";
 import { db } from "@/lib/db";
@@ -101,6 +103,32 @@ export async function createPortalRequest(input: NewPortalRequest): Promise<Port
     throw e;
   }
   return row;
+}
+
+/**
+ * Người có thể đặt vào luồng duyệt: tài khoản đang hoạt động thuộc nhóm group-admin trong rvsc_acc_db, trừ chính người gửi
+ * (giống getApprovalSetup của hệ thống kho). Đọc mới mỗi lần, không lưu lại.
+ */
+export async function listPortalApprovers(requesterAccount: string): Promise<Person[]> {
+  const me = requesterAccount.toLowerCase();
+  return (await listActiveAccounts(ADMIN_GROUP)).filter((a) => a.account !== me).map((a) => ({ id: a.account, name: a.name }));
+}
+
+/**
+ * Kiểm tra luồng duyệt gửi lên (không tin trình duyệt, giống assertValidRoute của kho): không trùng người, không có chính người gửi,
+ * mọi người đều đang hoạt động thuộc nhóm group-admin. Hợp lệ → luồng kèm họ tên + họ tên người gửi; không hợp lệ → null.
+ */
+export async function resolvePortalRoute(requesterAccount: string, ids: string[]): Promise<{ route: NewPortalRequest["route"]; requesterName: string | null } | null> {
+  const me = requesterAccount.toLowerCase();
+  const route = ids.map((id) => id.toLowerCase());
+  if (!route.length || new Set(route).size !== route.length || route.includes(me)) return null;
+  const found = await getAccountsByUsernames([...route, me]);
+  const people = route.map((id) => found.get(id));
+  if (people.some((p) => !p || !p.isActive || p.group !== ADMIN_GROUP)) return null;
+  return {
+    route: (people as AccountInfo[]).map((p, i) => ({ account: p.account, name: p.name, role: i === route.length - 1 ? "DECIDE" : "CONFIRM" })),
+    requesterName: found.get(me)?.name ?? null,
+  };
 }
 
 /** Các đề nghị do chính người này gửi, mới nhất trước */

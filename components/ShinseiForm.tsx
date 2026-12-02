@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useToast } from "@/components/Toast";
-import { DEFAULT_ROUTE, PEOPLE } from "@/app/(app)/shinsei/types";
+import type { Person } from "@/app/(app)/shinsei/types";
 import { submitShinseiAction } from "@/lib/actions";
 import { fileRejection, MAX_FILE_BYTES } from "@/lib/portal-upload-rules";
 
@@ -13,11 +13,16 @@ type Priority = (typeof PRIORITIES)[number];
 const DRAFT_KEY = "shinsei-draft-v1";
 const STAR = "*";
 const MINE_HREF = "/tao-de-nghi?tab=mine";
+/** Luồng ban đầu: một Decider, chưa chọn người ("" = chưa chọn) */
+const DEFAULT_ROUTE: string[] = [""];
 
 type Draft = { subject: string; detail: string; priority: Priority; route: string[]; custom: boolean; savedAt?: string };
 
-/** Prototype: nhập tiêu đề + nội dung, chỉnh luồng duyệt (Approver… → Decider), lưu nháp hoặc gửi (chưa ghi DB) */
-export default function ShinseiForm() {
+/**
+ * Nhập tiêu đề + nội dung, chỉnh luồng duyệt (Approver… → Decider), lưu nháp hoặc gửi.
+ * people = người có thể chọn vào luồng (tài khoản admin đang hoạt động trong rvsc_acc_db, đã bỏ chính người gửi); server kiểm tra lại khi gửi.
+ */
+export default function ShinseiForm({ people }: { people: Person[] }) {
   const t = useTranslations("shinsei");
   const tp = useTranslations("priority");
   const toast = useToast();
@@ -43,21 +48,21 @@ export default function ShinseiForm() {
       setSubject(d.subject ?? "");
       setDetail(d.detail ?? "");
       setPriority(d.priority ?? "MEDIUM");
-      if (d.custom && Array.isArray(d.route) && d.route.length) { setRoute(d.route); setCustom(true); }
+      // Người trong nháp không còn trong danh sách (đã khóa / đổi nhóm) → để trống cho người dùng chọn lại
+      if (d.custom && Array.isArray(d.route) && d.route.length) { setRoute(d.route.map((id) => (people.some((p) => p.id === id) ? id : ""))); setCustom(true); }
       setDraftNote(t("draftOpened", { time: d.savedAt ?? "" }));
     } catch { /* nháp hỏng: bỏ qua */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const last = route.length - 1;
-  const dup = new Set(route.filter((x, i) => route.indexOf(x) !== i));
-  const errors = { subject: !subject.trim(), detail: !detail.trim() };
+  const dup = new Set(route.filter((x, i) => x && route.indexOf(x) !== i));
+  const errors = { subject: !subject.trim(), detail: !detail.trim(), route: route.some((x) => !x) };
   const changeRoute = (next: string[]) => { setRoute(next); setCustom(true); };
   const move = (i: number, d: -1 | 1) => { const a = [...route]; [a[i], a[i + d]] = [a[i + d], a[i]]; changeRoute(a); };
   const addApprover = () => {
-    const p = PEOPLE.find((x) => !route.includes(x.id)) ?? PEOPLE[0];
     const a = [...route];
-    a.splice(Math.max(0, a.length - 1), 0, p.id); // thêm Approver ngay trước Decider
+    a.splice(Math.max(0, a.length - 1), 0, ""); // thêm Approver (chưa chọn người) ngay trước Decider
     changeRoute(a);
   };
 
@@ -89,7 +94,7 @@ export default function ShinseiForm() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (errors.subject || errors.detail) return;
+    if (errors.subject || errors.detail || errors.route) return;
     if (dup.size) { toast({ kind: "warn", text: t("route.dup") }); return; }
     start(async () => {
       const fd = new FormData();
@@ -162,8 +167,10 @@ export default function ShinseiForm() {
                       )}
                     </div>
                     <select className="input" aria-label={`${role} ${i + 1}`} value={id}
+                      aria-invalid={(submitted && !id) || undefined}
                       onChange={(e) => changeRoute(route.map((x, j) => (j === i ? e.target.value : x)))}>
-                      {PEOPLE.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <option value="" disabled>{t("route.pick")}</option>
+                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </li>
                 );
@@ -171,6 +178,8 @@ export default function ShinseiForm() {
             </ol>
             <button type="button" className="btn btn-sm" onClick={addApprover}>{t("route.add")}</button>
             {dup.size > 0 && <p className="form-error small" role="alert">{t("route.dup")}</p>}
+            {people.length === 0 ? <p className="form-error small" role="alert">{t("route.none")}</p>
+              : submitted && errors.route && <p className="form-error small" role="alert">{t("route.required")}</p>}
           </div>
         </div>
       </section>
@@ -182,7 +191,7 @@ export default function ShinseiForm() {
           {draftNote && <> <button type="button" className="link-btn" onClick={dropDraft}>{t("draftDrop")}</button></>}
         </span>
         <button type="button" className="btn" onClick={saveDraft}>{t("saveDraft")}</button>
-        <button type="submit" className="btn btn-primary" disabled={pending}>{t("submit")}</button>
+        <button type="submit" className="btn btn-primary" disabled={pending || people.length === 0}>{t("submit")}</button>
       </div>
     </form>
   );

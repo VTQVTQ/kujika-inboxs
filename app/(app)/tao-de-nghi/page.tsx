@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import MyRequests from "@/components/MyRequestRows";
 import ShinseiForm from "@/components/ShinseiForm";
 import { getCurrentUser } from "@/lib/auth";
-import { listMyRequests } from "@/lib/portal";
+import { listMyRequests, listPortalApprovers } from "@/lib/portal";
 import { fileViews } from "@/lib/portal-files";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,7 +17,8 @@ const PATH = "/tao-de-nghi";
 export default async function ShinseiPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const mine = (await searchParams).tab === "mine";
   const [user, t, ts] = await Promise.all([getCurrentUser(), getTranslations("mine"), getTranslations("shinsei")]);
-  const rows = (await listMyRequests(user.account)).map(({ files, ...r }) => ({ ...r, submittedAt: r.submittedAt.toISOString(), fileViews: fileViews({ files }) }));
+  const [mineRows, approvers] = await Promise.all([listMyRequests(user.account), mine ? Promise.resolve([]) : listPortalApprovers(user.account)]);
+  const rows = mineRows.map(({ files, ...r }) => ({ ...r, submittedAt: r.submittedAt.toISOString(), fileViews: fileViews({ files }) }));
   return (
     <>
       <header className="page-header">
@@ -30,7 +31,7 @@ export default async function ShinseiPage({ searchParams }: { searchParams: Prom
           {t("tabMine")} <span className="tab-count">{rows.length}</span>
         </Link>
       </nav>
-      {mine ? <MyRequests rows={rows} /> : <ShinseiForm />}
+      {mine ? <MyRequests rows={rows} /> : <ShinseiForm people={approvers} />}
     </>
   );
 }
