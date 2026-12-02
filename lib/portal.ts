@@ -3,7 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { inboxSystems, portalRequests, type PortalFile, type PortalRequestRow, type PortalRouteStep, type PortalStepStatus, type RequestPriority } from "@/db/schema";
 import type { InboxItem } from "@/lib/contract";
-import { BASE_PATH } from "@/lib/base-path";
 import { db } from "@/lib/db";
 import { requestState, stepStatus } from "@/lib/portal-state";
 import { replaceForSource } from "@/lib/store";
@@ -25,16 +24,13 @@ export type NewPortalRequest = {
 /** Mã đề nghị: ĐN-KH-<năm tháng>-<số thứ tự 3 chữ số theo mã tự tăng> */
 const makeCode = (id: number, at: Date) => `ĐN-KH-${at.getFullYear()}${String(at.getMonth() + 1).padStart(2, "0")}-${String(id).padStart(3, "0")}`;
 
-/**
- * Hệ thống "Cổng đề nghị" phải có trong inbox_systems (tự đăng ký lần đầu; cho xử lý ngay trên hộp việc, không dùng mã API).
- * Đề nghị nằm ngay trong ứng dụng này nên địa chỉ gốc chỉ là BASE_PATH: link mở việc = "/approval/tao-de-nghi", trình duyệt tự ghép
- * với tên miền đang mở → đúng ở dev lẫn sau IIS mà không cần cấu hình. Dòng đã có (từng lưu "http://localhost:3001", thiếu tiền tố) được sửa lại.
- */
+/** Hệ thống "Cổng đề nghị" phải có trong inbox_systems (tự đăng ký lần đầu; cho xử lý ngay trên hộp việc, không dùng mã API) */
 async function ensurePortalSystem() {
+  const base = (process.env.APP_BASE_URL || `http://localhost:${process.env.PORT || 3001}`).replace(/\/+$/, "");
   await db
     .insert(inboxSystems)
-    .values({ key: PORTAL_SYSTEM, nameVi: "Cổng đề nghị", nameJa: "申請ポータル", baseUrl: BASE_PATH, tokenHash: createHash("sha256").update(randomBytes(32)).digest("hex"), inlineAct: true })
-    .onConflictDoUpdate({ target: inboxSystems.key, set: { baseUrl: BASE_PATH }, setWhere: sql`${inboxSystems.baseUrl} <> ${BASE_PATH}` });
+    .values({ key: PORTAL_SYSTEM, nameVi: "Cổng đề nghị", nameJa: "申請ポータル", baseUrl: base, tokenHash: createHash("sha256").update(randomBytes(32)).digest("hex"), inlineAct: true })
+    .onConflictDoNothing();
 }
 
 /** Làm hộp việc khớp với đề nghị: mỗi bước đã tới lượt hoặc đã xong là một việc của người duyệt; bước chưa tới lượt chỉ có trong tuyến */
