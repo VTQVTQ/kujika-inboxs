@@ -435,6 +435,26 @@ html:lang(ja) .tbl .pill { width: auto; }
 .rt-step.is-dec::before { border-color: var(--accent); color: var(--accent); }
 .rt-step .input { display: block; box-sizing: border-box; width: 100%; min-width: 0; }
 .rt-step.is-dup .input { border-color: var(--high-fg); }
+
+/* ---------- Ô nhập có gợi ý (components/Combobox.tsx, theo Combobox của hệ thống kho) ---------- */
+.combo { position: relative; }
+.combo > input { padding-right: 30px; }
+.combo-toggle {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 28px;
+  display: grid; place-items: center; border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.combo-list {
+  position: fixed; z-index: 1000; margin: 0; padding: 4px; list-style: none; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop);
+}
+.combo-list > li[role="option"] {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 7px 10px; border-radius: 6px; color: var(--text); cursor: pointer;
+}
+.combo-list > li.is-active { background: var(--accent-soft); }
+.combo-list > li[aria-selected="true"] .combo-label { font-weight: 600; color: var(--accent); }
+.combo-hint { flex-shrink: 0; color: var(--text-muted); font-size: 12px; }
+.combo-empty { padding: 8px 10px; color: var(--text-muted); font-size: 13px; }
 .rt-line { display: flex; align-items: center; gap: 6px; min-height: 28px; width: 100%; }
 .rt-role { display: block; font-size: 12.5px; font-weight: 600; color: var(--accent); }
 .rt-tools { margin-left: auto; display: inline-flex; gap: 3px; }

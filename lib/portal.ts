@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { inboxSystems, portalRequests, type PortalFile, type PortalRequestRow, type PortalRouteStep, type PortalStepStatus, type RequestPriority } from "@/db/schema";
 import type { Person } from "@/app/(app)/shinsei/types";
-import { type AccountInfo, ADMIN_GROUP, getAccountsByUsernames, listActiveAccounts } from "@/lib/account-db";
+import { type AccountInfo, getAccountsByUsernames, listAllActiveAccounts } from "@/lib/account-db";
 import type { InboxItem } from "@/lib/contract";
 import { BASE_PATH } from "@/lib/base-path";
 import { db } from "@/lib/db";
@@ -105,17 +105,17 @@ export async function createPortalRequest(input: NewPortalRequest): Promise<Port
 }
 
 /**
- * Người có thể đặt vào luồng duyệt: tài khoản đang hoạt động thuộc nhóm group-admin trong rvsc_acc_db, trừ chính người gửi
- * (giống getApprovalSetup của hệ thống kho). Đọc mới mỗi lần, không lưu lại.
+ * Người có thể đặt vào luồng duyệt: mọi tài khoản đang hoạt động trong rvsc_acc_db, trừ chính người gửi. Thứ tự hiển thị:
+ * nhóm group-admin trước (không xét nhóm khác), rồi người vào lâu nhất, rồi theo tên (listAllActiveAccounts). Đọc mới mỗi lần, không lưu lại.
  */
 export async function listPortalApprovers(requesterAccount: string): Promise<Person[]> {
   const me = requesterAccount.toLowerCase();
-  return (await listActiveAccounts(ADMIN_GROUP)).filter((a) => a.account !== me).map((a) => ({ id: a.account, name: a.name }));
+  return (await listAllActiveAccounts()).filter((a) => a.account !== me).map((a) => ({ id: a.account, name: a.name }));
 }
 
 /**
  * Kiểm tra luồng duyệt gửi lên (không tin trình duyệt, giống assertValidRoute của kho): không trùng người, không có chính người gửi,
- * mọi người đều đang hoạt động thuộc nhóm group-admin. Hợp lệ → luồng kèm họ tên + họ tên người gửi; không hợp lệ → null.
+ * mọi người đều đang hoạt động (nhóm nào cũng được). Hợp lệ → luồng kèm họ tên + họ tên người gửi; không hợp lệ → null.
  */
 export async function resolvePortalRoute(requesterAccount: string, ids: string[]): Promise<{ route: NewPortalRequest["route"]; requesterName: string | null } | null> {
   const me = requesterAccount.toLowerCase();
@@ -123,7 +123,7 @@ export async function resolvePortalRoute(requesterAccount: string, ids: string[]
   if (!route.length || new Set(route).size !== route.length || route.includes(me)) return null;
   const found = await getAccountsByUsernames([...route, me]);
   const people = route.map((id) => found.get(id));
-  if (people.some((p) => !p || !p.isActive || p.group !== ADMIN_GROUP)) return null;
+  if (people.some((p) => !p || !p.isActive)) return null;
   return {
     route: (people as AccountInfo[]).map((p, i) => ({ account: p.account, name: p.name, role: i === route.length - 1 ? "DECIDE" : "CONFIRM" })),
     requesterName: found.get(me)?.name ?? null,

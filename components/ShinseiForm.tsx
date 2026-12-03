@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import Combobox from "@/components/Combobox";
 import { useToast } from "@/components/Toast";
 import type { Person } from "@/app/(app)/shinsei/types";
 import { submitShinseiAction } from "@/lib/actions";
@@ -20,7 +21,8 @@ type Draft = { subject: string; detail: string; priority: Priority; route: strin
 
 /**
  * Nhập tiêu đề + nội dung, chỉnh luồng duyệt (Approver… → Decider), lưu nháp hoặc gửi.
- * people = người có thể chọn vào luồng (tài khoản admin đang hoạt động trong rvsc_acc_db, đã bỏ chính người gửi); server kiểm tra lại khi gửi.
+ * people = người có thể chọn vào luồng (mọi tài khoản đang hoạt động trong rvsc_acc_db, đã bỏ chính người gửi, đã sắp thứ tự);
+ * server kiểm tra lại khi gửi.
  */
 export default function ShinseiForm({ people }: { people: Person[] }) {
   const t = useTranslations("shinsei");
@@ -55,6 +57,8 @@ export default function ShinseiForm({ people }: { people: Person[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Gợi ý theo thứ tự server đã sắp (group-admin trước, rồi người vào lâu nhất, rồi tên)
+  const options = useMemo(() => people.map((p) => ({ id: p.id, label: p.name })), [people]);
   const last = route.length - 1;
   const dup = new Set(route.filter((x, i) => x && route.indexOf(x) !== i));
   const errors = { subject: !subject.trim(), detail: !detail.trim(), route: route.some((x) => !x) };
@@ -166,12 +170,17 @@ export default function ShinseiForm({ people }: { people: Person[] }) {
                         </span>
                       )}
                     </div>
-                    <select className="input" aria-label={`${role} ${i + 1}`} value={id}
-                      aria-invalid={(submitted && !id) || undefined}
-                      onChange={(e) => changeRoute(route.map((x, j) => (j === i ? e.target.value : x)))}>
-                      <option value="" disabled>{t("route.pick")}</option>
-                      {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
+                    {/* Ô nhập có gợi ý (gõ để lọc theo tên, chỉ chọn trong danh sách) — như ô chọn người ở Tuyến phê duyệt của kho */}
+                    <Combobox
+                      options={options}
+                      value={id}
+                      ariaLabel={`${role} ${i + 1}`}
+                      placeholder={t("route.pick")}
+                      noMatchText={t("route.noMatch")}
+                      toggleLabel={t("route.toggle")}
+                      invalid={submitted && !id}
+                      onSelect={(o) => changeRoute(route.map((x, j) => (j === i ? o.id : x)))}
+                    />
                   </li>
                 );
               })}
