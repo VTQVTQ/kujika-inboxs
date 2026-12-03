@@ -71,5 +71,21 @@ export async function deleteSystem(key: string) {
   if (!deleted.length) throw new ApiError(404, "system_not_found", "Hệ thống chưa được đăng ký");
 }
 
-/** Link mở việc ở hệ thống gốc = địa chỉ gốc + deep_link */
-export const itemUrl = (baseUrl: string, deepLink: string) => baseUrl + deepLink;
+/** Máy chủ nội bộ: base_url trỏ thẳng Node (để gọi xử lý từ máy chủ), trình duyệt không mở được */
+const LOOPBACK_HOST = "127.0.0.1";
+
+/**
+ * Link mở việc ở hệ thống gốc = địa chỉ gốc + deep_link.
+ * base_url là 127.0.0.1 → chỉ giữ đường dẫn (VD /storage/de-nghi/12): trình duyệt tự ghép với
+ * tên miền IIS đang mở. Địa chỉ khác giữ nguyên.
+ */
+export function itemUrl(baseUrl: string, deepLink: string): string {
+  let url: URL;
+  try {
+    url = new URL(baseUrl);
+  } catch {
+    return baseUrl + deepLink; // không phải URL tuyệt đối (VD /storage) → giữ nguyên
+  }
+  if (url.hostname !== LOOPBACK_HOST) return baseUrl + deepLink;
+  return url.pathname.replace(/\/+$/, "") + deepLink;
+}
