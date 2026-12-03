@@ -7,11 +7,10 @@ import { type AccountInfo, ADMIN_GROUP, getAccountsByUsernames, listActiveAccoun
 import type { InboxItem } from "@/lib/contract";
 import { BASE_PATH } from "@/lib/base-path";
 import { db } from "@/lib/db";
-import { requestState, stepStatus } from "@/lib/portal-state";
+import { PORTAL_SYSTEM, requestState, stepStatus } from "@/lib/portal-state";
 import { replaceForSource } from "@/lib/store";
 
-/** Khóa hệ thống nguồn của các đề nghị tạo từ trang Tạo đề nghị */
-export const PORTAL_SYSTEM = "portal";
+export { PORTAL_SYSTEM };
 const PORTAL_PATH = "/tao-de-nghi";
 
 export type NewPortalRequest = {

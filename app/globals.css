@@ -178,6 +178,8 @@ h1, h2, p { margin: 0; }
 .btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 /* Ô thao tác của bảng việc: 詳細 (trên) + Mở ở hệ thống gốc (dưới), rộng bằng nhau theo nhãn dài nhất, căn phải */
 .row-actions { display: inline-grid; gap: 8px; }
+/* Đề nghị tạo trên hộp việc: giữ chỗ hàng dưới (ẩn, cùng nhãn) để 詳細 không bị đẩy ra giữa và giữ đúng bề rộng */
+.row-actions-spacer { visibility: hidden; pointer-events: none; }
 /* Ô ý kiến trong hộp thoại 詳細 (dưới tờ đơn, cùng lề với tờ đơn) */
 .view-comment { display: grid; gap: 6px; margin: 0 24px; }
 .view-comment .field-label { margin-top: 0; }
@@ -291,8 +293,9 @@ html:lang(ja) .tbl .pill { width: auto; }
  */
 .view-foot { justify-content: space-between; align-items: flex-start; }
 .view-actions { display: inline-grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; }
-.view-actions > :first-child { grid-row: 1; grid-column: 2 / 4; }
-.view-actions > :not(:first-child) { grid-row: 2; }
+.view-actions > .va-open { grid-row: 1; grid-column: 2 / 4; }
+/* Không có nút Mở (đề nghị tạo trên hộp việc): các nút còn lại nằm ở hàng 1, không để trống hàng trên */
+.view-actions:has(> .va-open) > :not(.va-open) { grid-row: 2; }
 .view-actions > .va-last { grid-column: 3; }
 
 /* ---------- Thông báo nhanh ---------- */

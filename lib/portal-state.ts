@@ -1,5 +1,11 @@
 import type { PortalRouteStep, PortalStepStatus } from "@/db/schema";
 
+/** Khóa hệ thống nguồn của các đề nghị tạo từ trang Tạo đề nghị (để ở đây để component client dùng được) */
+export const PORTAL_SYSTEM = "portal";
+
+/** Việc có hệ thống gốc để mở không: đề nghị tạo ngay trên hộp việc thì không có (không hiện nút Mở ở hệ thống gốc) */
+export const hasOrigin = (system: string) => system !== PORTAL_SYSTEM;
+
 /** Trạng thái từng bước (bản ghi cũ chưa có thì: bước đầu chờ, các bước sau chưa tới lượt) */
 export const stepStatus = (s: PortalRouteStep, i: number): PortalStepStatus => s.status ?? (i === 0 ? "PENDING" : "WAITING");
 

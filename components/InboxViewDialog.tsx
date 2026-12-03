@@ -7,7 +7,7 @@ import { useToast } from "@/components/Toast";
 import { actOnItemAction, getDetailAction } from "@/lib/actions";
 import { fmtDateTime, fmtNum, fmtStampDate } from "@/lib/format";
 import { FileList } from "@/components/MyRequestRows";
-import type { PortalFileView } from "@/lib/portal-state";
+import { hasOrigin, type PortalFileView } from "@/lib/portal-state";
 import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
 import TemplatePreviewDialog from "./TemplatePreviewDialog";
 
@@ -72,8 +72,9 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
     });
   };
 
-  const openLink = (
-    <a className={`btn${row.status === "PENDING" && !row.canAct ? " btn-primary" : ""}`} href={row.href} target="_blank" rel="noreferrer">
+  // Đề nghị tạo trên hộp việc: không có hệ thống gốc → không có nút Mở
+  const openLink = hasOrigin(row.system) && (
+    <a className={`btn va-open${row.status === "PENDING" && !row.canAct ? " btn-primary" : ""}`} href={row.href} target="_blank" rel="noreferrer">
       {t("common.openOriginal")}
       <span aria-hidden="true"> ↗</span>
     </a>
@@ -193,7 +194,8 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
         {/*
           Lưới 3 cột bằng nhau, co theo nội dung (bên phải):
           hàng 1 = Mở hệ thống gốc trải 2 cột cuối → rộng đúng Trả lại + khoảng cách + Xác nhận;
-          hàng 2 = Đóng, Trả lại, Xác nhận (không có quyền xử lý: chỉ Đóng ở cột cuối)
+          hàng 2 = Đóng, Trả lại, Xác nhận (không có quyền xử lý: chỉ Đóng ở cột cuối).
+          Không có nút Mở (đề nghị tạo trên hộp việc) → chỉ còn một hàng
         */}
         <div className="view-actions">
           {openLink}

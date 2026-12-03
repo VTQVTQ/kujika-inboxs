@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { COLUMNS } from "@/app/(app)/viec-can-xu-ly/columns";
 import { fmtDate, fmtNum } from "@/lib/format";
+import { hasOrigin } from "@/lib/portal-state";
 import type { InboxRow } from "@/lib/store";
 import { useInboxSelection } from "./InboxSelection";
 import InboxViewDialog from "./InboxViewDialog";
@@ -84,14 +85,23 @@ export default function InboxRows({ rows }: { rows: InboxRow[] }) {
             <td className="right nowrap">
               {/*
                 Hai hàng, 2 nút rộng bằng nhau: 詳細 (xem + nhập ý kiến + xử lý) ở trên, Mở ở hệ thống gốc ở dưới.
-                Nút chính (tô màu) = việc người dùng cần làm tiếp: xử lý được → 詳細; đang chờ nhưng chỉ xử lý được ở hệ thống gốc → Mở
+                Nút chính (tô màu) = việc người dùng cần làm tiếp: xử lý được → 詳細; đang chờ nhưng chỉ xử lý được ở hệ thống gốc → Mở.
+                Đề nghị tạo trên hộp việc (không có hệ thống gốc): hàng dưới để trống bằng ô giữ chỗ ẩn cùng nhãn,
+                để 詳細 vẫn ở hàng trên và rộng bằng các dòng khác
               */}
               <div className="row-actions">
                 <button type="button" className={`btn btn-sm${r.canAct ? " btn-primary" : ""}`} onClick={() => setViewing(r)}>{t("common.detail")}</button>
-                <a className={`btn btn-sm${r.status === "PENDING" && !r.canAct ? " btn-primary" : ""}`} href={r.href} target="_blank" rel="noreferrer">
-                  {t("common.openOriginal")}
-                  <span aria-hidden="true"> ↗</span>
-                </a>
+                {hasOrigin(r.system) ? (
+                  <a className={`btn btn-sm${r.status === "PENDING" && !r.canAct ? " btn-primary" : ""}`} href={r.href} target="_blank" rel="noreferrer">
+                    {t("common.openOriginal")}
+                    <span aria-hidden="true"> ↗</span>
+                  </a>
+                ) : (
+                  <span className="btn btn-sm row-actions-spacer" aria-hidden="true">
+                    {t("common.openOriginal")}
+                    <span> ↗</span>
+                  </span>
+                )}
               </div>
             </td>
           </tr>
