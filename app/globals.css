@@ -582,3 +582,17 @@ html:lang(ja) .tbl .pill { width: auto; }
 .feedback-btn { min-width: 96px; justify-content: center; }
 .feedback-content { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 70ch; }
 .feedback-handled-at { display: block; }
+
+/* Nhãn thời điểm build, góc trái dưới */
+.build-stamp {
+  position: fixed;
+  left: 8px;
+  bottom: 6px;
+  z-index: 5;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text-muted, currentColor);
+  opacity: .6;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}

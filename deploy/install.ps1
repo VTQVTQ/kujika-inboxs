@@ -20,7 +20,7 @@
 .PARAMETER DatabaseUrl   Chuỗi kết nối khi -DbMode existing (DB và tài khoản phải tạo sẵn).
 .PARAMETER HostName      Tên miền nội bộ của site IIS (VD inbox.fivestar.local). Bỏ trống = site nghe mọi tên ở cổng HttpPort.
 .PARAMETER HttpPort      Cổng công khai của IIS (mặc định 80).
-.PARAMETER NodePort      Cổng Node nội bộ (mặc định 3001, chỉ nghe 127.0.0.1).
+.PARAMETER NodePort      Cổng Node nội bộ (mặc định 9007, chỉ nghe 127.0.0.1).
 .PARAMETER ServiceName   Tên dịch vụ Windows (mặc định InboxServer).
 .PARAMETER SiteName      Tên site IIS (mặc định Inbox).
 .PARAMETER DryRun        Chỉ in việc SẼ làm, không thay đổi gì trên máy.
@@ -41,7 +41,7 @@ param(
   [string]$DatabaseUrl,
   [string]$HostName = "",
   [int]$HttpPort = 0,
-  [int]$NodePort = 3001,
+  [int]$NodePort = 9007,
   [string]$ServiceName = "InboxServer",
   [string]$SiteName = "Inbox",
   [switch]$DryRun,
@@ -55,7 +55,7 @@ $Steps = @{ Done = @(); Warn = @() }
 $Log = $null
 # Tiền tố đường dẫn của app — phải khớp BASE_PATH trong lib/base-path.ts (basePath của Next.js: không có trang nào
 # ngoài tiền tố này, kể cả "/").
-$BasePath = "/inbox"
+$BasePath = "/approval"
 # API máy gọi máy cho hệ thống nguồn (mã Bearer, không có người dùng Windows) — IIS phải cho Anonymous riêng đường dẫn này
 $ApiPath = $BasePath.Trim("/") + "/api/v1"
 
@@ -168,7 +168,7 @@ if ($TestAccount -and $TestAccount -notmatch '^[A-Za-z0-9._-]{1,64}$') { Die "T�
 if ($HttpPort -le 0) { $HttpPort = 80 }
 if (-not $HostName) { $HostName = Ask "Tên miền nội bộ của site (VD inbox.fivestar.local; bỏ trống = mọi tên)" "" }
 $AppPort = $NodePort
-if ($NodePort -eq $HttpPort) { Die "NodePort và HttpPort trùng ($NodePort)." "Đổi một trong hai (NodePort mặc định 3001, HttpPort 80)." }
+if ($NodePort -eq $HttpPort) { Die "NodePort và HttpPort trùng ($NodePort)." "Đổi một trong hai (NodePort mặc định 9007, HttpPort 80)." }
 if ($DbMode -eq "existing" -and -not $DatabaseUrl) { Die "-DbMode existing cần -DatabaseUrl." "VD: -DatabaseUrl postgresql://inbox:matkhau@10.0.0.5:5432/inbox" }
 
 Say "`nSẽ cài với cấu hình:" "White"
@@ -387,7 +387,7 @@ Do-It "Tạo / cập nhật application pool và site '$SiteName'" {
   Set-WebConfigurationProperty -PSPath $apphost -Location $loc -Filter "$auth/anonymousAuthentication" -Name enabled -Value $false
   Set-WebConfigurationProperty -PSPath $apphost -Location $loc -Filter "$auth/windowsAuthentication" -Name enabled -Value $true
 
-  # Riêng /inbox/api/v1 (API máy gọi máy, mã Bearer, không có người dùng Windows): cho Anonymous, tắt Windows Authentication.
+  # Riêng /approval/api/v1 (API máy gọi máy, mã Bearer, không có người dùng Windows): cho Anonymous, tắt Windows Authentication.
   # Đặt bằng <location> trong applicationHost.config nên không cần mở khóa mục authentication (khác với <location> trong web.config của site).
   # Tạo sẵn thư mục rỗng cùng tên để đường dẫn tồn tại thật trong site (IIS Manager chọn được, tránh phụ thuộc cách IIS xử lý location cho đường dẫn ảo).
   # Yêu cầu vẫn đi qua rule InboxProxy trong web.config (rewrite xảy ra sau bước xác thực) nên vẫn được chuyển sang Node.

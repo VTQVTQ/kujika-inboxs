@@ -13,30 +13,30 @@ IIS gắn header khi chuyển yêu cầu sang Node — `x-remote-user` = `DOMAIN
 (**không có mã bí mật**); an toàn chỉ dựa vào việc Node chỉ nghe loopback.
 
 ```
-Trình duyệt ──(Windows Auth)──────────► IIS :80 ──(+x-remote-user)──► Node 127.0.0.1:3001 ──► PostgreSQL "inbox"
-Hệ thống nguồn (kho…) ──(Bearer)──────► IIS :80/inbox/api/v1 (Anonymous) ─(x-remote-user rỗng)─► Node
+Trình duyệt ──(Windows Auth)──────────► IIS :80 ──(+x-remote-user)──► Node 127.0.0.1:9007 ──► PostgreSQL "inbox"
+Hệ thống nguồn (kho…) ──(Bearer)──────► IIS :80/approval/api/v1 (Anonymous) ─(x-remote-user rỗng)─► Node
                                           web.config: rewrite             NSSM service "InboxServer"
 ```
 
 | | Kho | Việc cần xử lý (inbox) |
 |---|---|---|
-| Đường dẫn gốc (basePath) | `/storage` | `/inbox` |
-| Cổng Node / dịch vụ / site IIS | 9006 / `KhoServer` / `Kho` | 3001 / `InboxServer` / `Inbox` |
+| Đường dẫn gốc (basePath) | `/storage` | `/approval` |
+| Cổng Node / dịch vụ / site IIS | 9006 / `KhoServer` / `Kho` | 9007 / `InboxServer` / `Inbox` |
 | Database | `kho` (+ đọc `rvsc_acc_db`) | `inbox` riêng, **không** có bảng người dùng, **không** đọc `rvsc_acc_db` |
 | Phân quyền | nhóm `group-admin` trong `rvsc_acc_db` | ai xác thực được chỉ thấy việc có `assignee_account` trùng tài khoản của mình |
-| **API máy gọi máy** | `POST /storage/api/inbox/act` do app tự bỏ qua danh tính Windows | **`/inbox/api/v1/*` phải cho Anonymous ở IIS** (mục 0.1) |
+| **API máy gọi máy** | `POST /storage/api/inbox/act` do app tự bỏ qua danh tính Windows | **`/approval/api/v1/*` phải cho Anonymous ở IIS** (mục 0.1) |
 | Ảnh tải lên | có (`storage\uploads`) | không có |
 | Khóa cần sao lưu | `SETTINGS_SECRET_KEY` | `INBOX_ADMIN_TOKEN`, `INBOX_SIGNING_KEY` + nhật ký API |
 
-### 0.1 Vì sao `/inbox/api/v1` phải cho Anonymous
+### 0.1 Vì sao `/approval/api/v1` phải cho Anonymous
 
 Site IIS tắt Anonymous, bật Windows Authentication để người dùng đăng nhập bằng tài khoản domain. Nhưng hệ thống nguồn
-(kho…) gọi `/inbox/api/v1/…` từ máy chủ này sang máy chủ khác bằng mã Bearer, **không có người dùng Windows**. Nếu IIS vẫn đòi
+(kho…) gọi `/approval/api/v1/…` từ máy chủ này sang máy chủ khác bằng mã Bearer, **không có người dùng Windows**. Nếu IIS vẫn đòi
 Windows Authentication cho đường dẫn đó thì IIS trả 401 (`WWW-Authenticate: Negotiate`) trước khi yêu cầu tới được ứng dụng.
 
-`install.ps1` (bước 8) xử lý bằng cấu hình riêng cho đường dẫn `Inbox/inbox/api/v1`:
+`install.ps1` (bước 8) xử lý bằng cấu hình riêng cho đường dẫn `Inbox/approval/api/v1`:
 
-- `Set-WebConfigurationProperty -PSPath MACHINE/WEBROOT/APPHOST -Location "Inbox/inbox/api/v1" …` → `anonymousAuthentication enabled = true`,
+- `Set-WebConfigurationProperty -PSPath MACHINE/WEBROOT/APPHOST -Location "Inbox/approval/api/v1" …` → `anonymousAuthentication enabled = true`,
   `windowsAuthentication enabled = false`. Thẻ `<location>` nằm ở `applicationHost.config` nên **không cần mở khóa** mục authentication
   (nếu đặt `<location>` trong `web.config` của site thì phải mở khóa `overrideModeDefault="Allow"` trước, mặc định bị khóa).
 - Tạo sẵn thư mục rỗng `iis\inbox\api\v1` trong site để đường dẫn tồn tại thật (IIS Manager chọn được).
@@ -46,7 +46,7 @@ Windows Authentication cho đường dẫn đó thì IIS trả 401 (`WWW-Authent
   Giới hạn truy cập bổ sung (IP của máy chủ nguồn) nên đặt ở tường lửa / IIS IP restrictions — xem `docs/api.md`.
 
 Phần còn lại của site vẫn bắt buộc đăng nhập Windows. Bước 10 của script kiểm tra hai điều: trang chính qua IIS vào được bằng tài khoản
-Windows, và `/inbox/api/v1/systems` gọi không kèm tài khoản trả **401 của ứng dụng** (không phải 401 của IIS).
+Windows, và `/approval/api/v1/systems` gọi không kèm tài khoản trả **401 của ứng dụng** (không phải 401 của IIS).
 
 > **Lưu ý cho phía kho (ngoài phạm vi bộ cài này):** lời gọi ngược từ hộp việc sang kho (`POST <baseUrl>/api/inbox/act`, ký HMAC) cũng là
 > máy gọi máy. Nếu site IIS của kho tắt Anonymous cho toàn site thì kho cũng cần mở Anonymous riêng đường dẫn đó, nếu không IIS của kho chặn.
@@ -55,7 +55,7 @@ Windows, và `/inbox/api/v1/systems` gọi không kèm tài khoản trả **401 
 
 Script tạo **site IIS riêng** (`Inbox`). Hai cách dùng chung máy chủ:
 - Mỗi site một tên miền (`kho.fivestar.local`, `inbox.fivestar.local`) cùng cổng 80 — chạy `install.ps1` với `-HostName` khác nhau (khuyến nghị).
-- Cùng một tên miền, hai tiền tố `/storage` và `/inbox` — cần gộp thành một site IIS (hai rule rewrite) và cho Anonymous ở cả `/inbox/api/v1` lẫn đường dẫn máy gọi máy của kho.
+- Cùng một tên miền, hai tiền tố `/storage` và `/approval` — cần gộp thành một site IIS (hai rule rewrite) và cho Anonymous ở cả `/approval/api/v1` lẫn đường dẫn máy gọi máy của kho.
   Bộ cài không tự làm; phải sửa tay.
 
 ## A. Chuẩn bị (máy CÓ internet, làm một lần mỗi bản phát hành)
@@ -107,7 +107,7 @@ Thử không thay đổi gì: thêm `-DryRun`.
 | 5 | Sinh `.env` (mã quản trị API, khóa ký ngẫu nhiên, khóa file) | F.4 |
 | 6 | Tạo DB `inbox` + migration | F.5 |
 | 7 | Dịch vụ Windows `InboxServer` (NSSM) | F.6 |
-| 8 | IIS: tính năng, URL Rewrite, ARR, site, `web.config`, Anonymous riêng `/inbox/api/v1` | F.7 |
+| 8 | IIS: tính năng, URL Rewrite, ARR, site, `web.config`, Anonymous riêng `/approval/api/v1` | F.7 |
 | 9 | Tường lửa: mở cổng công khai (Node **không** mở) | — |
 | 10 | Tự kiểm tra: header, DB, API không cần tài khoản Windows | G |
 
@@ -116,10 +116,10 @@ Tham số hay dùng: `-InstallDir`, `-DataDir` (log + nhật ký API, mặc đ�
 
 ## D. Sau khi cài
 
-1. Mở `http://inbox.fivestar.local/inbox/viec-can-xu-ly` bằng máy trạm trong domain → vào thẳng trang Việc cần xử lý (danh sách trống tới khi có hệ thống nguồn gửi việc sang).
-2. **Đăng ký hệ thống nguồn** (VD kho): `POST /inbox/api/v1/systems` với `Authorization: Bearer <INBOX_ADMIN_TOKEN>` (mã nằm trong `C:\apps\kujiraa-inbox\.env`, **không** in ra
+1. Mở `http://inbox.fivestar.local/approval/viec-can-xu-ly` bằng máy trạm trong domain → vào thẳng trang Việc cần xử lý (danh sách trống tới khi có hệ thống nguồn gửi việc sang).
+2. **Đăng ký hệ thống nguồn** (VD kho): `POST /approval/api/v1/systems` với `Authorization: Bearer <INBOX_ADMIN_TOKEN>` (mã nằm trong `C:\apps\kujiraa-inbox\.env`, **không** in ra
    màn hình khi cài). Mã API của hệ thống chỉ hiện một lần. Chi tiết: [api.md](api.md).
-   Địa chỉ gọi của hệ thống nguồn phải có tiền tố: `http://inbox.fivestar.local/inbox/api/v1/…`.
+   Địa chỉ gọi của hệ thống nguồn phải có tiền tố: `http://inbox.fivestar.local/approval/api/v1/…`.
 3. Sao lưu (xem mục E).
 
 ## E. Vận hành
@@ -147,7 +147,7 @@ bị từ chối cho tới khi cấp lại; mất `INBOX_ADMIN_TOKEN` thì tạo
 
 Mỗi mục là bước tương ứng của script. Chạy trong PowerShell **Run as administrator**.
 
-**F.1 Kiểm tra** — cổng đang bị dùng: `netstat -ano | findstr :3001` (số cuối là PID → `tasklist /fi "pid eq <PID>"`).
+**F.1 Kiểm tra** — cổng đang bị dùng: `netstat -ano | findstr :9007` (số cuối là PID → `tasklist /fi "pid eq <PID>"`).
 
 **F.2 Node.js** — chạy `vendor\nodejs-x64.msi`, mở PowerShell **mới**, `node -v`.
 
@@ -157,7 +157,7 @@ Mỗi mục là bước tương ứng của script. Chạy trong PowerShell **Ru
 ```
 DATABASE_URL="postgresql://inbox:<mật-khẩu-DB>@localhost:5432/inbox"
 AUTH_AD_DOMAIN="fivestar"
-PORT="3001"
+PORT="9007"
 HOSTNAME="127.0.0.1"
 INBOX_ADMIN_TOKEN="<chuỗi ngẫu nhiên ≥ 32 ký tự>"
 INBOX_SIGNING_KEY="<chuỗi ngẫu nhiên ≥ 32 ký tự>"
@@ -205,12 +205,12 @@ Thử riêng không qua dịch vụ để thấy lỗi ngay: `cd C:\apps\kujiraa
    New-Item -ItemType Directory -Force C:\apps\kujiraa-inbox\iis\inbox\api\v1 | Out-Null
    Import-Module WebAdministration
    $a = "system.webServer/security/authentication"
-   Set-WebConfigurationProperty -PSPath "MACHINE/WEBROOT/APPHOST" -Location "Inbox/inbox/api/v1" -Filter "$a/anonymousAuthentication" -Name enabled -Value $true
-   Set-WebConfigurationProperty -PSPath "MACHINE/WEBROOT/APPHOST" -Location "Inbox/inbox/api/v1" -Filter "$a/windowsAuthentication" -Name enabled -Value $false
+   Set-WebConfigurationProperty -PSPath "MACHINE/WEBROOT/APPHOST" -Location "Inbox/approval/api/v1" -Filter "$a/anonymousAuthentication" -Name enabled -Value $true
+   Set-WebConfigurationProperty -PSPath "MACHINE/WEBROOT/APPHOST" -Location "Inbox/approval/api/v1" -Filter "$a/windowsAuthentication" -Name enabled -Value $false
    ```
    Hoặc bằng IIS Manager: mở rộng site `Inbox` → thư mục `inbox\api\v1` → **Authentication** → Anonymous = Enabled, Windows Authentication = Disabled.
-   Cách khác nếu lệnh trên lỗi: `& "$env:windir\System32\inetsrv\appcmd.exe" set config "Inbox/inbox/api/v1" -section:system.webServer/security/authentication/anonymousAuthentication /enabled:true /commit:apphost` (và `windowsAuthentication /enabled:false`).
-8. Tường lửa: `New-NetFirewallRule -DisplayName "Inbox TCP 80" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Domain,Private`. **Không** mở cổng Node (3001).
+   Cách khác nếu lệnh trên lỗi: `& "$env:windir\System32\inetsrv\appcmd.exe" set config "Inbox/approval/api/v1" -section:system.webServer/security/authentication/anonymousAuthentication /enabled:true /commit:apphost` (và `windowsAuthentication /enabled:false`).
+8. Tường lửa: `New-NetFirewallRule -DisplayName "Inbox TCP 80" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -Profile Domain,Private`. **Không** mở cổng Node (9007).
 
 ## G. Sự cố thường gặp
 
@@ -224,22 +224,22 @@ Thử riêng không qua dịch vụ để thấy lỗi ngay: `cd C:\apps\kujiraa
 | Trình duyệt hiện hộp hỏi mật khẩu | Site chưa ở vùng Intranet (mục B) hoặc dùng tên miền khác tên binding IIS. |
 | Vào được nhưng trang "Không có quyền truy cập" | IIS không đặt đúng server variable `HTTP_X_REMOTE_USER` (sai tên, hoặc còn cấu hình `x-windows-user` kiểu cũ) → middleware không thấy header `x-remote-user`; hoặc `AUTH_AD_DOMAIN` khác `DOMAIN\` thật. Kiểm tra `deploy\iis\web.config.template`, F.7 bước 4, `iisreset` sau khi sửa. |
 | Vào được nhưng danh sách việc luôn trống | Bình thường nếu chưa có hệ thống nguồn gửi việc, hoặc việc giao cho tài khoản khác (mỗi người chỉ thấy `assignee_account` của mình, chữ thường, không kèm domain). |
-| Hệ thống nguồn (kho) gọi `/inbox/api/v1/...` bị 401 kèm `WWW-Authenticate: Negotiate` | IIS đang đòi Windows Authentication ở đường dẫn API → thiếu Anonymous riêng (F.7 bước 7). Bước 10 của script cũng cảnh báo trường hợp này. |
-| Hệ thống nguồn gọi API bị 404 | Quên tiền tố `/inbox` trong địa chỉ (`http://…/inbox/api/v1/…`), hoặc ARR proxy chưa bật. |
+| Hệ thống nguồn (kho) gọi `/approval/api/v1/...` bị 401 kèm `WWW-Authenticate: Negotiate` | IIS đang đòi Windows Authentication ở đường dẫn API → thiếu Anonymous riêng (F.7 bước 7). Bước 10 của script cũng cảnh báo trường hợp này. |
+| Hệ thống nguồn gọi API bị 404 | Quên tiền tố `/approval` trong địa chỉ (`http://…/approval/api/v1/…`), hoặc ARR proxy chưa bật. |
 | Hệ thống nguồn gọi API bị 401 từ ứng dụng | Sai / thiếu mã Bearer (mã API của hệ thống chỉ hiện một lần lúc đăng ký — xoay mã: `docs/api.md`). |
 | IIS 500.19 / 500.50 khi mở site | URL Rewrite chưa cài, hoặc server variable chưa được phép (F.7 bước 4: *allowedServerVariables*). Cài lại / thêm biến; `iisreset`. |
 | IIS 502 / 503 | Node chưa chạy (`Get-Service InboxServer`, xem `server-error.log`), hoặc `__PORT__` trong `web.config` khác `PORT` trong `.env`. |
-| IIS 404 ở mọi trang | ARR proxy chưa bật (F.7 bước 3) hoặc rule `InboxProxy` không nằm trong `web.config` của site; hoặc mở `/` thay vì `/inbox/…` (ứng dụng chỉ phục vụ dưới `/inbox`). |
+| IIS 404 ở mọi trang | ARR proxy chưa bật (F.7 bước 3) hoặc rule `InboxProxy` không nằm trong `web.config` của site; hoặc mở `/` thay vì `/approval/…` (ứng dụng chỉ phục vụ dưới `/approval`). |
 | IIS 413 / 404.13 khi hệ thống nguồn gửi payload lớn | `maxAllowedContentLength` trong `web.config` (mặc định 1 MB; API giới hạn thân yêu cầu 256 KB). |
 | Sau khi sửa `.env` không đổi gì | `Restart-Service InboxServer`. |
 
 **Quan trọng:** không có mã bí mật giữa IIS và Node — ứng dụng tin trực tiếp header `x-remote-user`. Bất kỳ ai gọi
-thẳng tới `127.0.0.1:3001` (từ chính máy chủ, ví dụ qua `curl`) đều có thể giả mạo tài khoản bất kỳ. Đây là đánh đổi đã chọn (cùng cách với hệ thống kho,
+thẳng tới `127.0.0.1:9007` (từ chính máy chủ, ví dụ qua `curl`) đều có thể giả mạo tài khoản bất kỳ. Đây là đánh đổi đã chọn (cùng cách với hệ thống kho,
 không cần đồng bộ secret giữa `.env` và `web.config`); an toàn hoàn toàn dựa vào việc **không ai ngoài quản trị viên có quyền chạy mã trên máy chủ này**,
 và Node chỉ nghe loopback nên không ai từ máy khác gọi thẳng vào được:
 ```powershell
-curl.exe -s -H "x-remote-user: FIVESTAR\fs-ota" http://127.0.0.1:3001/inbox/viec-can-xu-ly   # vào được — không phải lỗ hổng, là thiết kế
-curl.exe -s http://127.0.0.1:3001/inbox/viec-can-xu-ly                                        # không có header -> "Không có quyền truy cập"
+curl.exe -s -H "x-remote-user: FIVESTAR\fs-ota" http://127.0.0.1:9007/approval/viec-can-xu-ly   # vào được — không phải lỗ hổng, là thiết kế
+curl.exe -s http://127.0.0.1:9007/approval/viec-can-xu-ly                                        # không có header -> "Không có quyền truy cập"
 ```
 Hệ quả riêng của hộp việc: vì không có bảng người dùng, người giả mạo `x-remote-user` xem được việc của chính tài khoản đó (không hơn).
 
@@ -249,9 +249,9 @@ Hệ quả riêng của hộp việc: vì không có bảng người dùng, ngư
   `install.ps1 -DryRun` **chưa chạy** (cần quyền Administrator).
 - Phần **Windows** của `install.ps1` (cài Node / PostgreSQL / NSSM / URL Rewrite / ARR, bật tính năng IIS, tạo site, đặt Windows Authentication, tường lửa) **chưa chạy thật**
   (máy phát triển không có IIS và không join domain). Lần cài thật đầu tiên nên có người kiểm tra; nếu một bước IIS thất bại, dùng mục F.7 làm tay rồi chạy lại script.
-- **Cấu hình Anonymous riêng `/inbox/api/v1` là phần rủi ro nhất chưa kiểm chứng:** việc `Set-WebConfigurationProperty -Location "Inbox/inbox/api/v1"` ghi đúng vào `applicationHost.config`,
+- **Cấu hình Anonymous riêng `/approval/api/v1` là phần rủi ro nhất chưa kiểm chứng:** việc `Set-WebConfigurationProperty -Location "Inbox/approval/api/v1"` ghi đúng vào `applicationHost.config`,
   và IIS cho lọt yêu cầu ẩn danh qua rule rewrite sang Node, chưa thử trên IIS thật. Bước 10 của script tự kiểm tra kết quả (cảnh báo nếu IIS vẫn đòi Windows Authentication).
-- Chưa kiểm chứng đầu-cuối: kho gọi sang hộp việc qua IIS với tiền tố `/inbox`.
+- Chưa kiểm chứng đầu-cuối: kho gọi sang hộp việc qua IIS với tiền tố `/approval`.
 - Địa chỉ tải bộ cài trong `build-release.ps1` lấy từ trang phát hành công khai của nhà cung cấp; nếu đổi, script chỉ cảnh báo (mục A.3).
-- Bộ cài giả định phần ứng dụng đã được chuyển sang kiểu của kho: `basePath` `/inbox`, `output: "standalone"`, `scripts/post-build.mjs`, header `x-remote-user`, bỏ SSPI/`server.js` riêng.
-  Nếu các thay đổi đó chưa có thì bản build ra sẽ không khớp với bộ cài (không có `.next\standalone\server.js`, địa chỉ không có tiền tố `/inbox`…).
+- Bộ cài giả định phần ứng dụng đã được chuyển sang kiểu của kho: `basePath` `/approval`, `output: "standalone"`, `scripts/post-build.mjs`, header `x-remote-user`, bỏ SSPI/`server.js` riêng.
+  Nếu các thay đổi đó chưa có thì bản build ra sẽ không khớp với bộ cài (không có `.next\standalone\server.js`, địa chỉ không có tiền tố `/approval`…).

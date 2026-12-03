@@ -62,7 +62,7 @@ Hai file `.bat` chỉ gọi `powershell.exe -ExecutionPolicy Bypass -File ...` t
 2. **User Configuration → Policies → Windows Settings → Scripts → Logon**: thêm script PowerShell `Install-RvscOpen.ps1` (chạy lại mỗi lần đăng nhập nên cập nhật script tự động).
 3. **User Configuration → Preferences → Windows Settings → Registry** (hoặc Administrative Templates tự tạo) ghi:
    - Khóa `HKCU\Software\Policies\RVSC\RvscOpen`, giá trị `ConfigUrl` (REG_SZ):
-     - Dev: `http://localhost:3001/api/open-config`
+     - Dev: `http://localhost:9007/api/open-config`
      - Triển khai: `https://<domain-web>/api/open-config` (chỉ đổi giá trị này). Có thể là đường dẫn UNC tới tệp JSON.
    - Khóa `Policies` người dùng thường không sửa được (đã thử trên máy dev: ghi vào khóa này bị từ chối với tài khoản thường), nên chỉ GPO / admin ghi được. Vì vậy `Install-RvscOpen.ps1 -ConfigUrl` chỉ để thử khi đang có quyền.
 4. Installer chọn lệnh đăng ký theo build Windows:
@@ -77,7 +77,7 @@ Cấu hình web: đặt `FILE_OPEN_BASE` (file `.env`) là đường dẫn UNC t
 - **Edge và Chrome** — chính sách `AutoLaunchProtocolsFromOrigins` (cùng định dạng cho cả hai; đặt origin của web, không dùng `*`):
 
   ```json
-  [{ "protocol": "rvsc-open", "allowed_origins": ["http://localhost:3001", "https://<origin production>"] }]
+  [{ "protocol": "rvsc-open", "allowed_origins": ["http://localhost:9007", "https://<origin production>"] }]
   ```
 
   Registry (Edge): `HKLM\SOFTWARE\Policies\Microsoft\Edge\AutoLaunchProtocolsFromOrigins`; Chrome: `HKLM\SOFTWARE\Policies\Google\Chrome\AutoLaunchProtocolsFromOrigins`; giá trị là chuỗi JSON ở trên (chính sách trình duyệt thường là cấp máy, cần GPO Computer Configuration hoặc template ADMX).

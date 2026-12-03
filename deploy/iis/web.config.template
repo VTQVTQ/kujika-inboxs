@@ -7,9 +7,9 @@
   Điều kiện ở mức máy chủ IIS (install.ps1 đã cấu hình): ARR proxy bật, server variable HTTP_X_REMOTE_USER được phép
   (allowedServerVariables), site tắt Anonymous và bật Windows Authentication.
 
-  Khác với kho: đường dẫn /inbox/api/v1 là API máy gọi máy (hệ thống nguồn như kho gọi bằng mã Bearer, KHÔNG có người dùng Windows)
+  Khác với kho: đường dẫn /approval/api/v1 là API máy gọi máy (hệ thống nguồn như kho gọi bằng mã Bearer, KHÔNG có người dùng Windows)
   nên phải cho Anonymous riêng đường dẫn đó. Việc này KHÔNG đặt trong file này mà đặt ở applicationHost.config bằng
-  Set-WebConfigurationProperty -Location "<site>/inbox/api/v1" (deploy/install.ps1, bước 8): thẻ <location> trong web.config của site
+  Set-WebConfigurationProperty -Location "<site>/approval/api/v1" (deploy/install.ps1, bước 8): thẻ <location> trong web.config của site
   chỉ có hiệu lực khi mục authentication được mở khóa (overrideModeDefault=Allow), mặc định bị khóa. Rule rewrite bên dưới áp dụng cho
   cả đường dẫn đó: với yêu cầu ẩn danh {LOGON_USER} rỗng nên header x-remote-user rỗng (đồng thời ghi đè header do client tự gửi);
   ứng dụng bỏ qua danh tính Windows ở /api/v1 và chỉ dùng mã Bearer (middleware.ts).

@@ -3,7 +3,7 @@
 Tài liệu cho một phiên Claude Code khác (hoặc người) cần hiểu phần **tải tệp lên** và **mở tệp bằng đường dẫn** đã làm ở dự án này.
 Trạng thái: các thay đổi **chưa commit** (xem `git status`). Phạm vi: **chỉ đề nghị tạo từ trang "Đề nghị của tôi" / Tạo đề nghị** (hệ thống nguồn `portal`), không đụng `/api/v1` và hợp đồng với các hệ thống nguồn khác.
 
-Dự án: Next.js 15 App Router, next-intl (vi mặc định, ja), Drizzle + PostgreSQL, cổng **3001**. ESLint có `react/jsx-no-literals`: chuỗi hiển thị trong JSX phải đi qua `messages/vi.json`, `messages/ja.json` hoặc hằng số.
+Dự án: Next.js 15 App Router, next-intl (vi mặc định, ja), Drizzle + PostgreSQL, cổng **9007**. ESLint có `react/jsx-no-literals`: chuỗi hiển thị trong JSX phải đi qua `messages/vi.json`, `messages/ja.json` hoặc hằng số.
 
 ## 1. Yêu cầu nghiệp vụ đã chốt
 
@@ -116,6 +116,6 @@ Mọi website đều có thể gọi `rvsc-open://`, nên script tự kiểm tra
 - **Windows + Git Bash:** heredoc có nhiều dấu nháy lồng nhau hay lỗi parse; `\\` bị nuốt khi truyền qua shell (đã làm hỏng dòng `.env` một lần). Với chuỗi có `\` hoặc UNC, dùng công cụ Write/Edit hoặc script `node` thay vì `printf`/`echo`. `python` là stub của Store, dùng `py -3`.
 - Nhiều file dùng **CRLF** (script sửa file cần giữ nguyên dòng cuối). `.ps1` phải có **BOM**; sau khi sửa kiểm tra lại 3 byte đầu `EF BB BF`.
 - `npx tsx --conditions=react-server --env-file=.env <script>.ts` chạy được module `server-only` để thử nhanh (dọn script và dữ liệu thử sau khi dùng).
-- Sửa `next.config.ts` hoặc `.env` cần **khởi động lại** cổng 3001 (tắt tiến trình đang `LISTENING`, rồi `npm run dev`).
+- Sửa `next.config.ts` hoặc `.env` cần **khởi động lại** cổng 9007 (tắt tiến trình đang `LISTENING`, rồi `npm run dev`).
 - Một lần thư mục dự án bị đưa về bản cũ (mất mã đính kèm, thư mục tệp trên đĩa) trong khi database vẫn có dữ liệu định dạng mới → lỗi hiển thị ở "Đề nghị của tôi". Nếu thấy `git status` sạch bất thường, kiểm tra nhánh `main` có lệch `origin/main`, và đừng `reset --hard`/`pull` khi còn thay đổi chưa commit.
 - Trên máy dev đã cài thật `rvsc-open://` vào `HKCU` (gỡ bằng `Uninstall-RvscOpen.bat`).

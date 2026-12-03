@@ -16,7 +16,7 @@ if (existsSync(dir)) {
 // .next/standalone/server.js (do Next.js tự sinh) là server chạy production thật.
 // Vá 2 giá trị mặc định ngay trong file sinh ra (an toàn kể cả khi ai đó quên đặt biến môi trường PORT/HOSTNAME
 // lúc đăng ký dịch vụ — đúng kiểu lỗi từng khiến server bind nhầm 0.0.0.0 thay vì loopback):
-//   - cổng mặc định của Next là 3000, đổi thành 3001 (cổng của hộp việc; kho dùng 9006).
+//   - cổng mặc định của Next là 3000, đổi thành 9007 (cổng của hộp việc; kho dùng 9006).
 //   - HOSTNAME mặc định của Next là "0.0.0.0" (mọi network interface) — ứng dụng tin thẳng header x-remote-user
 //     từ IIS không kèm mã bí mật (xem lib/auth-identity.ts), an toàn hoàn toàn dựa vào việc Node chỉ nghe loopback.
 //     Đổi mặc định thành 127.0.0.1 để lỡ quên đặt HOSTNAME vẫn an toàn, thay vì vô tình mở ra cả mạng.
@@ -26,7 +26,7 @@ if (existsSync(standaloneServer)) {
   const original = content;
   content = content.replace(
     "const currentPort = parseInt(process.env.PORT, 10) || 3000",
-    "const currentPort = parseInt(process.env.PORT, 10) || 3001",
+    "const currentPort = parseInt(process.env.PORT, 10) || 9007",
   );
   content = content.replace("const hostname = process.env.HOSTNAME || '0.0.0.0'", "const hostname = process.env.HOSTNAME || '127.0.0.1'");
   if (content === original) {
@@ -34,7 +34,7 @@ if (existsSync(standaloneServer)) {
     process.exit(1);
   }
   writeFileSync(standaloneServer, content);
-  console.log(`Đã đổi mặc định trong ${path.join(".next", "standalone", "server.js")}: cổng 3001, hostname 127.0.0.1`);
+  console.log(`Đã đổi mặc định trong ${path.join(".next", "standalone", "server.js")}: cổng 9007, hostname 127.0.0.1`);
 }
 
 // Next.js KHÔNG tự copy public/ và .next/static vào .next/standalone (yêu cầu bắt buộc theo tài liệu Next) —

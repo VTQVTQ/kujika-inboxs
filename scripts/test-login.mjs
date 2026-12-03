@@ -5,7 +5,7 @@
 //   npm run start:test    bản build (chạy `npm run build` trước) — nhanh hơn cho nhiều người thử
 //
 // Cần trong .env: AUTH_AD_DOMAIN, TEST_LOGIN_CODE (password đưa cho người thử).
-// Máy khác vào bằng http://<IP máy này>:<PORT>/inbox (mặc định cổng 3001). KHÔNG dùng cho máy chủ thật (chạy sau IIS):
+// Máy khác vào bằng http://<IP máy này>:<PORT>/approval (mặc định cổng 9007). KHÔNG dùng cho máy chủ thật (chạy sau IIS):
 // AUTH_TEST_LOGIN chỉ do script này đặt, không bao giờ ghi vào .env của máy chủ.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ if (mode === "start" && !existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
   process.exit(1);
 }
 
-const port = env.PORT || "3001";
+const port = env.PORT || "9007";
 // Tiền tố đường dẫn của app (lib/base-path.ts) — đọc bằng regex vì file này là .mjs, không import được .ts
 const basePath = /BASE_PATH\s*=\s*"([^"]*)"/.exec(readFileSync(path.join(ROOT, "lib", "base-path.ts"), "utf8"))?.[1] ?? "";
 const lan = Object.values(os.networkInterfaces())

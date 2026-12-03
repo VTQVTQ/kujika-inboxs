@@ -14,6 +14,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={locale}>
       <body>
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <div className="build-stamp" aria-hidden="true">{process.env.NEXT_PUBLIC_BUILD_TIME}</div>
       </body>
     </html>
   );

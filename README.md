@@ -23,7 +23,7 @@ npm install
 cp .env.example .env        # điền DATABASE_URL, AUTH_AD_DOMAIN
 npm run db:create           # (tùy chọn) tạo DB + tài khoản: xem scripts/create-db.mjs
 npm run db:migrate
-npm run dev                 # http://localhost:3001/approval  (dev: gõ tài khoản thử ở thanh trên cùng)
+npm run dev                 # http://localhost:9007/approval  (dev: gõ tài khoản thử ở thanh trên cùng)
 ```
 
 Ứng dụng chạy dưới tiền tố `/approval` (`basePath`, `lib/base-path.ts`) để dùng chung domain với kho (`/storage`): mọi URL dựng tay
@@ -31,7 +31,7 @@ npm run dev                 # http://localhost:3001/approval  (dev: gõ tài kho
 API cho hệ thống nguồn vì vậy nằm ở `/approval/api/v1`.
 
 Production: `npm run build && npm run start` — chạy `.next/standalone/server.js` do chính Next sinh (`output: "standalone"`);
-`scripts/post-build.mjs` vá mặc định cổng 3001 + hostname `127.0.0.1` và copy `public/`, `.next/static`.
+`scripts/post-build.mjs` vá mặc định cổng 9007 + hostname `127.0.0.1` và copy `public/`, `.next/static`.
 Không còn `server.js` / SSPI / Express tự viết. Triển khai Windows Server + IIS offline: [docs/trien-khai-iis-offline.md](docs/trien-khai-iis-offline.md)
 (`deploy/build-release.ps1` → `deploy/install.ps1`).
 LAN test không có domain thật: `npm run dev:test` / `npm run start:test` (cần `TEST_LOGIN_CODE`).
