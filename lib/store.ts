@@ -4,6 +4,7 @@ import { approvalInbox, inboxSystems, type ApprovalInboxRow, type InboxLine, typ
 import { ApiError } from "@/lib/api-error";
 import type { InboxItem, patchItemSchema } from "@/lib/contract";
 import { db } from "@/lib/db";
+import { hasOrigin, PORTAL_SYSTEM } from "@/lib/portal-state";
 import { itemUrl } from "@/lib/systems";
 import { pageInfo, type TableQuery } from "@/lib/table";
 import type { z } from "zod";
@@ -234,7 +235,7 @@ export interface InboxRow {
   href: string;
   /** Đang chờ người này và hệ thống nguồn cho xử lý ngay trên hộp việc */
   canAct: boolean;
-  /** Hệ thống nguồn có kênh gọi đã ký (inlineAct) → xem / xuất được mẫu đề nghị ở mọi trạng thái */
+  /** Hệ thống nguồn có kênh gọi đã ký (inlineAct) → xem / xuất được mẫu đề nghị ở mọi trạng thái (đề nghị tạo trên hộp việc: không có mẫu) */
   canExport: boolean;
   lineCount: number | null;
   totalQty: number | null;
@@ -329,7 +330,7 @@ export async function listInbox(account: string, opts: { tab: InboxTab; system: 
         status: r.status,
         href: itemUrl(baseUrl, r.deepLink),
         canAct: r.status === "PENDING" && inlineAct,
-        canExport: inlineAct,
+        canExport: inlineAct && hasOrigin(r.sourceSystem),
         lineCount: r.summary.lineCount ?? null,
         totalQty: r.summary.totalQty ?? null,
         submittedAt: r.submittedAt.toISOString(),
@@ -363,13 +364,14 @@ export async function findActionableItem(account: string, id: number) {
 /**
  * Việc của người này (mọi trạng thái) ở hệ thống đang hoạt động có kênh gọi đã ký (inlineAct) — để xem / xuất mẫu đề nghị.
  * Hệ thống nguồn vẫn tự kiểm tra lại quyền xem đề nghị theo tài khoản. null nếu không phải việc của người này.
+ * Đề nghị tạo ngay trên hộp việc (PORTAL_SYSTEM) không có hệ thống nguồn để dựng mẫu → luôn null.
  */
 export async function findExportableItem(account: string, id: number) {
   const [row] = await db
     .select({ item: approvalInbox, system: inboxSystems })
     .from(approvalInbox)
     .innerJoin(inboxSystems, eq(inboxSystems.key, approvalInbox.sourceSystem))
-    .where(and(eq(approvalInbox.id, id), ownedBy(account), eq(inboxSystems.inlineAct, true)))
+    .where(and(eq(approvalInbox.id, id), ownedBy(account), eq(inboxSystems.inlineAct, true), ne(approvalInbox.sourceSystem, PORTAL_SYSTEM)))
     .limit(1);
   return row ?? null;
 }
