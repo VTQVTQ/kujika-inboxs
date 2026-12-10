@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { callSourceAct, fetchSourceTemplatePreview } from "@/lib/act";
+import { callSourceAct, fetchSourceTemplatePreview, TIMED_OUT } from "@/lib/act";
 import { recordAudit } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { getAuthProvider, USER_COOKIE } from "@/lib/auth-identity";
@@ -34,7 +34,11 @@ const COMMENT_MAX = 500;
 
 const actSchema = z.object({ id: z.number().int().positive(), action: z.enum(["approve", "return"]), comment: z.string().max(COMMENT_MAX) });
 
-export type ActActionResult = { ok: true; message: string; approved: boolean } | { ok: false; error: string };
+/**
+ * Kết quả xử lý một việc. Lỗi: commentError = lỗi nằm ở ô ý kiến (thiếu lý do trả lại);
+ * retryable = lỗi đường truyền / hết thời gian chờ, bấm lại có thể được (lỗi do hệ thống nguồn từ chối thì bấm lại vẫn lỗi).
+ */
+export type ActActionResult = { ok: true; message: string; approved: boolean } | { ok: false; error: string; commentError?: boolean; retryable?: boolean };
 
 /**
  * Xác nhận / phê duyệt / trả lại một việc ngay trên hộp việc: gọi API của hệ thống nguồn kèm tài khoản domain của người đang đăng nhập
@@ -44,7 +48,7 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
   const t = await getTranslations("inbox.act");
   const input = actSchema.safeParse({ id, action, comment: comment.trim() });
   if (!input.success) return { ok: false, error: t("invalid") };
-  if (input.data.action === "return" && !input.data.comment) return { ok: false, error: t("reasonRequired") };
+  if (input.data.action === "return" && !input.data.comment) return { ok: false, error: t("reasonRequired"), commentError: true };
 
   const user = await getCurrentUser();
   const found = await findActionableItem(user.account, input.data.id);
@@ -70,28 +74,36 @@ export async function actOnItemAction(id: number, action: "approve" | "return", 
     system: system.key,
     sourceId: item.sourceId,
     stepNo: String(item.stepNo),
-    ...(outcome.ok ? {} : { errorCode: outcome.status === 0 ? "unreachable" : "rejected" }),
+    ...(outcome.ok ? {} : { errorCode: outcome.status === 0 ? (outcome.message === TIMED_OUT ? "timeout" : "unreachable") : "rejected" }),
   });
   // Hệ thống nguồn chỉ đẩy trạng thái mới sang SAU khi trả lời → tự đánh dấu việc này trước, rồi làm mới danh sách
   if (outcome.ok) await markItemActed(item.id, input.data.action === "approve" ? "DONE" : "RETURNED");
   revalidatePath("/viec-can-xu-ly");
   revalidatePath("/tao-de-nghi");
   if (outcome.ok) return { ok: true, message: outcome.message || t("done"), approved: outcome.approved };
-  if (outcome.status === 0) return { ok: false, error: t("unreachable") };
+  // Hết thời gian chờ: hệ thống nguồn có thể đã xử lý xong → không báo "không kết nối được", nhắc kiểm tra lại danh sách
+  if (outcome.status === 0) return { ok: false, error: t(outcome.message === TIMED_OUT ? "timeout" : "unreachable"), retryable: true };
   return { ok: false, error: outcome.message || t("failed") };
 }
 
+/** Nội dung hộp thoại xem. portal = tiêu đề + nội dung đề nghị tạo trên hộp việc (null với việc của hệ thống nguồn) */
+export type InboxViewDetail = InboxDetail & { files: PortalFileView[]; portal: { subject: string; detail: string } | null };
+
 /** Tuyến phê duyệt + các dòng hàng của đề nghị chứa việc này (để hiện trong hộp thoại xem) */
-export async function getDetailAction(id: number): Promise<InboxDetail & { files: PortalFileView[] }> {
-  if (!Number.isInteger(id) || id <= 0) return { route: [], lines: [], files: [] };
+export async function getDetailAction(id: number): Promise<InboxViewDetail> {
+  if (!Number.isInteger(id) || id <= 0) return { route: [], lines: [], files: [], portal: null };
   const user = await getCurrentUser();
   const detail = await getInboxDetail(user.account, id);
-  if (detail.route.length === 0) return { ...detail, files: [] };
-  // Đề nghị tạo từ trang Tạo đề nghị: kèm tệp đính kèm (getInboxDetail đã xác nhận việc này là của người đang xem)
+  if (detail.route.length === 0) return { ...detail, files: [], portal: null };
+  // Đề nghị tạo từ trang Tạo đề nghị: kèm tiêu đề, nội dung đầy đủ và tệp đính kèm (getInboxDetail đã xác nhận việc này là của người đang xem)
   const [own] = await db.select({ system: approvalInbox.sourceSystem, sourceId: approvalInbox.sourceId }).from(approvalInbox).where(eq(approvalInbox.id, id)).limit(1);
-  if (!own || own.system !== PORTAL_SYSTEM) return { ...detail, files: [] };
-  const [req] = await db.select({ files: portalRequests.files }).from(portalRequests).where(eq(portalRequests.id, Number(own.sourceId))).limit(1);
-  return { ...detail, files: req ? fileViews(req) : [] };
+  if (!own || own.system !== PORTAL_SYSTEM) return { ...detail, files: [], portal: null };
+  const [req] = await db
+    .select({ files: portalRequests.files, subject: portalRequests.subject, detail: portalRequests.detail })
+    .from(portalRequests)
+    .where(eq(portalRequests.id, Number(own.sourceId)))
+    .limit(1);
+  return { ...detail, files: req ? fileViews(req) : [], portal: req ? { subject: req.subject, detail: req.detail } : null };
 }
 
 const submitSchema = z.object({

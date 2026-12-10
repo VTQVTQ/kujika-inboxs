@@ -36,8 +36,11 @@ export type ActOutcome = { ok: true; message: string; approved: boolean } | { ok
 
 type SourceSystem = { key: string; baseUrl: string };
 
-/** POST tới API xử lý của hệ thống nguồn. Không theo chuyển hướng. null = không kết nối được / quá thời gian chờ */
-async function postAct(system: SourceSystem, payload: Record<string, unknown>): Promise<Response | null> {
+/** Hệ thống nguồn không trả lời trong TIMEOUT_MS: yêu cầu có thể vẫn đang / đã được xử lý ở đó (khác với không kết nối được) */
+export const TIMED_OUT = "timeout";
+
+/** POST tới API xử lý của hệ thống nguồn. Không theo chuyển hướng. null = không kết nối được, TIMED_OUT = quá thời gian chờ */
+async function postAct(system: SourceSystem, payload: Record<string, unknown>): Promise<Response | typeof TIMED_OUT | null> {
   try {
     return await fetch(system.baseUrl + ACT_PATH, {
       method: "POST",
@@ -48,7 +51,7 @@ async function postAct(system: SourceSystem, payload: Record<string, unknown>): 
     });
   } catch (e) {
     console.error(`[act] Không gọi được hệ thống ${system.key}`, e instanceof Error ? e.name : e);
-    return null;
+    return e instanceof Error && e.name === "TimeoutError" ? TIMED_OUT : null;
   }
 }
 
@@ -56,6 +59,7 @@ async function postAct(system: SourceSystem, payload: Record<string, unknown>): 
 export async function callSourceAct(system: SourceSystem, req: ActRequest): Promise<ActOutcome> {
   const res = await postAct(system, { ...req });
   if (!res) return { ok: false, status: 0, message: "unreachable" };
+  if (res === TIMED_OUT) return { ok: false, status: 0, message: TIMED_OUT };
   const parsed = responseSchema.safeParse(await res.json().catch(() => null));
   if (res.ok && parsed.success && parsed.data.ok) return { ok: true, message: parsed.data.message ?? "", approved: parsed.data.approved === true };
   return { ok: false, status: res.status, message: parsed.success ? (parsed.data.message ?? "") : "" };
@@ -80,8 +84,9 @@ type Failure = { ok: false; status: number; message: string };
 export type TemplatePreview = { ok: true; html: string; fileName: string } | Failure;
 export type TemplateFile = { ok: true; body: ArrayBuffer; disposition: string } | Failure;
 
-async function failure(res: Response | null): Promise<Failure> {
-  if (!res) return { ok: false, status: 0, message: "unreachable" };
+/** Xem / xuất mẫu chỉ đọc: quá thời gian chờ được báo như không kết nối được (thử lại không gây hại) */
+async function failure(res: Response | typeof TIMED_OUT | null): Promise<Failure> {
+  if (!res || res === TIMED_OUT) return { ok: false, status: 0, message: "unreachable" };
   const parsed = responseSchema.safeParse(await res.json().catch(() => null));
   return { ok: false, status: res.status, message: parsed.success ? (parsed.data.message ?? "") : "" };
 }
@@ -89,7 +94,7 @@ async function failure(res: Response | null): Promise<Failure> {
 /** HTML xem trước mẫu đề nghị (hệ thống nguồn kiểm tra quyền xem theo tài khoản) */
 export async function fetchSourceTemplatePreview(system: SourceSystem, req: { sourceId: string; account: string }): Promise<TemplatePreview> {
   const res = await postAct(system, { ...req, action: "template", format: "preview" });
-  if (!res?.ok) return failure(res);
+  if (res === TIMED_OUT || !res?.ok) return failure(res);
   const parsed = previewSchema.safeParse(await res.json().catch(() => null));
   return parsed.success ? parsed.data : { ok: false, status: 502, message: "" };
 }
@@ -97,7 +102,7 @@ export async function fetchSourceTemplatePreview(system: SourceSystem, req: { so
 /** File Excel mẫu đề nghị. Chỉ nhận đúng loại .xlsx + tên file đúng dạng, không chuyển tiếp header khác */
 export async function fetchSourceTemplateFile(system: SourceSystem, req: { sourceId: string; account: string }): Promise<TemplateFile> {
   const res = await postAct(system, { ...req, action: "template", format: "xlsx" });
-  if (!res?.ok) return failure(res);
+  if (res === TIMED_OUT || !res?.ok) return failure(res);
   const disposition = res.headers.get("content-disposition") ?? "";
   if (res.headers.get("content-type") !== XLSX || !DISPOSITION_PATTERN.test(disposition)) return { ok: false, status: 502, message: "" };
   return { ok: true, body: await res.arrayBuffer(), disposition };

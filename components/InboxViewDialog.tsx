@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/Toast";
-import { actOnItemAction, getDetailAction } from "@/lib/actions";
+import { actOnItemAction, getDetailAction, type InboxViewDetail } from "@/lib/actions";
 import { fmtDateTime, fmtNum, fmtStampDate } from "@/lib/format";
 import { FileList } from "@/components/MyRequestRows";
-import { hasOrigin, type PortalFileView } from "@/lib/portal-state";
-import type { InboxDetail, InboxRow, RouteStep } from "@/lib/store";
+import { hasOrigin } from "@/lib/portal-state";
+import type { InboxRow, RouteStep } from "@/lib/store";
 import TemplatePreviewDialog from "./TemplatePreviewDialog";
 
 /** Giới hạn độ dài ý kiến / lý do (khớp lib/actions.ts) */
@@ -28,11 +28,13 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Lỗi nằm ở chính ô ý kiến (thiếu lý do trả lại) → tô đỏ ô; lỗi khác (kết nối, bị từ chối) chỉ hiện dòng báo
+  const [commentInvalid, setCommentInvalid] = useState(false);
   const [pending, start] = useTransition();
   // Nút vừa bấm (hiện "Đang xử lý…" trên đúng nút đó)
   const [busy, setBusy] = useState<"approve" | "return" | null>(null);
 
-  const [detail, setDetail] = useState<(InboxDetail & { files: PortalFileView[] }) | null>(null);
+  const [detail, setDetail] = useState<InboxViewDetail | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
 
   useEffect(() => {
     let alive = true;
-    getDetailAction(row.id).then((r) => alive && setDetail(r), () => alive && setDetail({ route: [], lines: [], files: [] }));
+    getDetailAction(row.id).then((r) => alive && setDetail(r), () => alive && setDetail({ route: [], lines: [], files: [], portal: null }));
     return () => {
       alive = false;
     };
@@ -52,23 +54,35 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
     const isReturn = action === "return";
     if (isReturn && !comment.trim()) {
       setError(t("inbox.act.reasonRequired"));
+      setCommentInvalid(true);
       commentRef.current?.focus();
       return;
     }
     setBusy(action);
     start(async () => {
       setError(null);
-      const res = await actOnItemAction(row.id, action, comment);
-      if (res.ok) {
-        toast({ kind: "ok", text: isReturn ? t("inbox.act.toastReturned", { code: row.code }) : t(`inbox.act.toast${row.role}`, { code: row.code }) });
-        ref.current?.close();
-      } else {
-        setError(res.error);
-        toast({ kind: "error", text: res.error });
+      setCommentInvalid(false);
+      try {
+        const res = await actOnItemAction(row.id, action, comment);
+        if (res.ok) {
+          toast({ kind: "ok", text: isReturn ? t("inbox.act.toastReturned", { code: row.code }) : t(`inbox.act.toast${row.role}`, { code: row.code }) });
+          ref.current?.close();
+        } else {
+          setError(res.error);
+          setCommentInvalid(res.commentError === true);
+          toast({ kind: "error", text: res.error });
+        }
+        // Thành công hoặc việc đã đổi ở hệ thống gốc: làm mới danh sách phía sau hộp thoại
+        router.refresh();
+      } catch (e) {
+        // Mất mạng / server hộp việc không trả lời: giữ hộp thoại + ý kiến đã nhập, báo ngay trong hộp (không để lỗi làm sập cả trang).
+        // Không làm mới danh sách lúc này (cũng sẽ lỗi); người dùng bấm lại hoặc tải lại trang khi có mạng
+        console.error("[inbox] actOnItemAction failed", e);
+        setError(t("inbox.act.networkError"));
+        toast({ kind: "error", text: t("inbox.act.networkError") });
+      } finally {
+        setBusy(null);
       }
-      // Thành công hoặc việc đã đổi ở hệ thống gốc: làm mới danh sách phía sau hộp thoại
-      router.refresh();
-      setBusy(null);
     });
   };
 
@@ -86,6 +100,7 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
   // Thứ tự cột ký như biểu mẫu giấy: 承認 (phê duyệt) rồi 確認 (xác nhận)
   const stampRoles = (["DECIDE", "CONFIRM"] as const).filter((r) => route.length === 0 || route.some((s) => s.role === r));
   const intro = row.type === "IN" ? "introIn" : "introOut";
+  const isPortal = !hasOrigin(row.system);
 
   return (
     <dialog
@@ -119,30 +134,50 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
           <span>{t("inbox.view.paper.applicant")} <span aria-hidden="true" className="paper-arrow" /></span>
           <span className="paper-name">{row.requesterName}</span>
         </p>
-        <p className="paper-intro">{t(`inbox.view.paper.${intro}`)}</p>
+        {isPortal ? (
+          // Đề nghị tạo trên hộp việc: cùng cách trình bày với màn hình người gửi (自分の申請 → 表示), không phải mẫu phiếu xuất kho
+          <>
+            <p className="paper-intro">{t("mine.paper.lead")}</p>
+            <table className="paper-table paper-kv paper-subject">
+              <tbody>
+                <tr><th scope="row">{t("mine.paper.subject")}</th><td>{detail?.portal?.subject ?? row.title}</td></tr>
+              </tbody>
+            </table>
+            <div className="paper-box">
+              <span className="paper-box-lbl">{t("mine.detail")}</span>
+              {detail === null
+                ? <p className="muted" role="status">{t("inbox.view.loading")}</p>
+                : <p className="pre-wrap">{detail.portal?.detail ?? detail.lines[0]?.reason}</p>}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="paper-intro">{t(`inbox.view.paper.${intro}`)}</p>
 
-        <table className="paper-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("inbox.view.paper.colName")}</th>
-              <th scope="col" className="paper-qty">{t("inbox.view.paper.colQty")}</th>
-              <th scope="col">{t("inbox.view.paper.colReason")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines === null ? (
-              <tr><td colSpan={3} className="muted" role="status">{t("inbox.view.loading")}</td></tr>
-            ) : (
-              lines.map((l, i) => (
-                <tr key={i}>
-                  <td>{l.name}</td>
-                  <td className="paper-qty">{fmtNum(l.qty, locale)}</td>
-                  <td>{l.reason}</td>
+            <table className="paper-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("inbox.view.paper.colName")}</th>
+                  <th scope="col" className="paper-qty">{t("inbox.view.paper.colQty")}</th>
+                  <th scope="col">{t("inbox.view.paper.colReason")}</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {lines === null ? (
+                  <tr><td colSpan={3} className="muted" role="status">{t("inbox.view.loading")}</td></tr>
+                ) : (
+                  lines.map((l, i) => (
+                    <tr key={i}>
+                      <td>{l.name}</td>
+                      <td className="paper-qty">{fmtNum(l.qty, locale)}</td>
+                      <td>{l.reason}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </>
+        )}
 
         {detail && detail.files.length > 0 && (
           <div className="paper-box">
@@ -177,11 +212,12 @@ export default function InboxViewDialog({ row, onClose }: { row: InboxRow; onClo
             maxLength={COMMENT_MAX}
             value={comment}
             disabled={pending}
-            aria-invalid={error !== null || undefined}
+            aria-invalid={commentInvalid || undefined}
             aria-describedby={error ? "view-comment-error" : undefined}
             onChange={(e) => {
               setComment(e.target.value);
               if (error) setError(null);
+              setCommentInvalid(false);
             }}
           />
           {error && <p id="view-comment-error" className="form-error" role="alert">{error}</p>}

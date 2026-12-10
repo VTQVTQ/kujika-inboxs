@@ -117,7 +117,10 @@ export const patchSystemSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "Cần ít nhất một trường để sửa" });
 
-/** Địa chỉ gốc: chỉ http(s), không kèm đường dẫn / query, bỏ "/" cuối. Sai → null */
+/**
+ * Địa chỉ gốc của hệ thống nguồn: http(s)://host[:port][/tiền tố] — tiền tố là basePath của hệ thống đó (VD kho: /storage,
+ * docs/api.md mục 3.1). Không nhận user/password, query, "#". Bỏ "/" cuối. Sai → null
+ */
 export function normalizeBaseUrl(raw: string): string | null {
   let url: URL;
   try {
@@ -126,8 +129,8 @@ export function normalizeBaseUrl(raw: string): string | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.username || url.password || url.search || url.hash || url.pathname.replace(/\/+$/, "") !== "") return null;
-  return url.origin;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return url.origin + url.pathname.replace(/\/+$/, "");
 }
 
 /** Tham số truy vấn danh sách việc (API) */

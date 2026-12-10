@@ -17,7 +17,7 @@ const EMPTY: InboxSearch = { code: "", title: "", requester: "" };
 /**
  * Khung điều kiện tìm kiếm (Mã đề nghị, Nội dung đề nghị, Người đề nghị) + Xóa / Tìm kiếm.
  * Tìm kiếm: đưa điều kiện lên URL (server tìm, về trang 1, giữ tab / hệ thống / số dòng / sắp xếp).
- * Xóa: về trạng thái khởi tạo của màn hình (URL gốc, bỏ cả ô lọc nhanh).
+ * Xóa: bỏ 3 ô điều kiện + ô lọc nhanh, về trang 1; vẫn giữ tab / hệ thống / số dòng / sắp xếp đang xem (giống Tìm kiếm).
  */
 export function SearchPanel({ values, keep }: { values: InboxSearch; keep: Record<string, string> }) {
   const t = useTranslations();
@@ -41,7 +41,8 @@ export function SearchPanel({ values, keep }: { values: InboxSearch; keep: Recor
   const clear = () => {
     setForm(EMPTY);
     setQuick("");
-    router.push(PATH, { scroll: false });
+    const s = new URLSearchParams(keep).toString();
+    router.push(s ? `${PATH}?${s}` : PATH, { scroll: false });
   };
 
   // Mép trái nút Xóa thẳng mép trái nút 詳細 trên lưới: cột Thao tác rộng theo nội dung (đổi theo ngôn ngữ, thanh cuộn của bảng)

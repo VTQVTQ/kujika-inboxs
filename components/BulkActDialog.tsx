@@ -10,7 +10,8 @@ import type { InboxRow } from "@/lib/store";
 /** Giới hạn độ dài ý kiến / lý do (khớp lib/actions.ts) */
 const COMMENT_MAX = 500;
 
-type Failure = { row: InboxRow; error: string };
+/** retryable = lỗi kết nối / hết thời gian chờ (bấm lại có thể được) */
+type Failure = { row: InboxRow; error: string; retryable: boolean };
 
 /**
  * Hộp thoại xác nhận / phê duyệt / trả lại nhiều việc cùng lúc. Xử lý lần lượt từng việc qua cùng server action
@@ -37,36 +38,42 @@ export default function BulkActDialog({ rows, action, onClose, onDone }: { rows:
   const label = isReturn ? t("inbox.act.returnBtn") : t("inbox.bulk.approveAll");
   const missingReason = isReturn && !comment.trim();
 
+  // Lần đầu: mọi việc đã chọn. Sau khi có lỗi: chỉ thử lại việc lỗi do kết nối / hết thời gian chờ
+  // (việc bị hệ thống nguồn từ chối, VD đã được xử lý ở nơi khác, thì bấm lại vẫn lỗi nên không thử lại)
+  const targets = failures ? failures.filter((f) => f.retryable).map((f) => f.row) : items;
+
   const submit = async () => {
+    const kept = failures ? failures.filter((f) => !f.retryable) : [];
     setRunning(true);
-    setFailures(null);
     setProgress(0);
     const failed: Failure[] = [];
-    for (const row of items) {
+    for (const row of targets) {
       try {
         const res = await actOnItemAction(row.id, action, comment);
-        if (!res.ok) failed.push({ row, error: res.error });
-      } catch {
-        failed.push({ row, error: t("inbox.act.failed") });
+        if (!res.ok) failed.push({ row, error: res.error, retryable: res.retryable === true });
+      } catch (e) {
+        // Mất mạng giữa trình duyệt và hộp việc: thử lại được
+        console.error("[inbox] bulk actOnItemAction failed", e);
+        failed.push({ row, error: t("inbox.act.networkError"), retryable: true });
       }
       setProgress((p) => p + 1);
     }
     setRunning(false);
     router.refresh();
-    const done = items.length - failed.length;
-    if (failed.length === 0) {
+    const done = targets.length - failed.length;
+    const remaining = [...kept, ...failed];
+    if (remaining.length === 0) {
       toast({ kind: "ok", text: t("inbox.bulk.toastDone", { count: done }) });
       onDone();
       ref.current?.close();
       return;
     }
     toast(done > 0
-      ? { kind: "warn", text: t("inbox.bulk.toastPartial", { done, count: failed.length }) }
-      : { kind: "error", text: t("inbox.bulk.toastFailed", { count: failed.length }) });
-    // Giữ lại các việc lỗi để thử lại; việc đã xong thì bỏ khỏi danh sách
-    const failedIds = new Set(failed.map((f) => f.row.id));
-    setItems((prev) => prev.filter((r) => failedIds.has(r.id)));
-    setFailures(failed);
+      ? { kind: "warn", text: t("inbox.bulk.toastPartial", { done, count: remaining.length }) }
+      : { kind: "error", text: t("inbox.bulk.toastFailed", { count: remaining.length }) });
+    // Giữ lại các việc lỗi (kèm lý do); việc đã xong thì bỏ khỏi danh sách
+    setItems(remaining.map((f) => f.row));
+    setFailures(remaining);
   };
 
   return (
@@ -108,9 +115,12 @@ export default function BulkActDialog({ rows, action, onClose, onDone }: { rows:
       </div>
       <div className="modal-foot">
         <button type="button" className="btn" disabled={running} onClick={() => ref.current?.close()}>{t("common.close")}</button>
-        <button type="button" className={`btn ${isReturn ? "btn-danger" : "btn-primary"}`} disabled={running || missingReason || items.length === 0} aria-busy={running} onClick={submit}>
-          {running ? t("inbox.act.processing") : failures ? t("inbox.bulk.retry") : label}
-        </button>
+        {/* Còn lỗi nhưng không việc nào thử lại được (đều bị hệ thống nguồn từ chối): chỉ còn nút Đóng */}
+        {(running || targets.length > 0) && (
+          <button type="button" className={`btn ${isReturn ? "btn-danger" : "btn-primary"}`} disabled={running || missingReason} aria-busy={running} onClick={submit}>
+            {running ? t("inbox.act.processing") : failures ? t("inbox.bulk.retry") : label}
+          </button>
+        )}
       </div>
     </dialog>
   );

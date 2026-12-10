@@ -34,6 +34,8 @@ export default function ShinseiForm({ people }: { people: Person[] }) {
   const [detail, setDetail] = useState("");
   const [priority, setPriority] = useState<Priority>("MEDIUM");
   const [file, setFile] = useState<File | null>(null);
+  // Lỗi tệp hiện ngay dưới ô 添付ファイル (toast nằm góc dưới, che mất nút 下書き保存 / 申請する)
+  const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [route, setRoute] = useState<string[]>(DEFAULT_ROUTE);
   const [custom, setCustom] = useState(false);
@@ -76,10 +78,11 @@ export default function ShinseiForm({ people }: { people: Person[] }) {
   };
   // Báo lỗi sớm: server vẫn kiểm tra lại. Tệp không hợp lệ thì bỏ chọn
   const pickFile = (f: File | null) => {
+    setFileError(null);
     if (!f) { setFile(null); return; }
     const reject = fileRejection(f.name);
-    if (reject) { toast({ kind: "warn", text: t(reject === "noExt" ? "fileNoExt" : "fileBlocked", { name: f.name }) }); clearFile(); return; }
-    if (f.size > MAX_FILE_BYTES) { toast({ kind: "warn", text: t("fileTooBig", { name: f.name, mb: MAX_FILE_BYTES / 1024 / 1024 }) }); clearFile(); return; }
+    if (reject) { setFileError(t(reject === "noExt" ? "fileNoExt" : "fileBlocked", { name: f.name })); clearFile(); return; }
+    if (f.size > MAX_FILE_BYTES) { setFileError(t("fileTooBig", { name: f.name, mb: MAX_FILE_BYTES / 1024 / 1024 })); clearFile(); return; }
     setFile(f);
   };
 
@@ -132,10 +135,11 @@ export default function ShinseiForm({ people }: { people: Person[] }) {
           <div className="field span">
             <label htmlFor="f-files" className="field-label">{t("fields.files")}</label>
             <div className="file-pick">
-              <input id="f-files" ref={fileInput} type="file" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+              <input id="f-files" ref={fileInput} type="file" aria-invalid={fileError !== null || undefined} aria-describedby={fileError ? "f-files-error" : undefined} onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
               {file && <button type="button" className="btn btn-sm" onClick={clearFile}>{t("fields.fileClear")}</button>}
             </div>
             <span className="muted small">{t("fields.filesHelp")}</span>
+            {fileError && <p id="f-files-error" className="form-error small" role="alert">{fileError}</p>}
           </div>
           <div className="field">
             <label htmlFor="f-priority" className="field-label">{t("fields.priority")}</label>

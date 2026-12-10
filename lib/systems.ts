@@ -22,7 +22,7 @@ function toPublic({ tokenHash: _tokenHash, ...rest }: InboxSystemRow): PublicSys
 
 function baseUrlOrThrow(raw: string) {
   const url = normalizeBaseUrl(raw);
-  if (!url) throw new ApiError(400, "invalid_base_url", "baseUrl phải là địa chỉ http(s) gốc, không kèm đường dẫn");
+  if (!url) throw new ApiError(400, "invalid_base_url", "baseUrl phải là địa chỉ http(s)://host[:port][/tiền tố], không kèm user/password, query, #");
   return url;
 }
 
